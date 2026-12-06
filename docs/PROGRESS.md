@@ -57,8 +57,15 @@ Detailed measured results and evidence filenames: `docs/VALIDATION_REPORT.md`.
 Public URL: private `logs/tunnel-console.log` / `logs/public-url.txt` and delivery
 conversation. Credential: ignored project `.env` (mode 600).
 
-## Final delivery step
+## Verified Git delivery
 
-Functional deployment and validation are complete. Remaining: final repository
-audit, meaningful commits, normal push to `origin/main` and remote SHA verification.
-The final delivery record will be appended after that verification.
+Functional deployment and validation are complete. All 57 tracked text files
+(about 170 KB) passed the staged secret/large-file/temporary-URL audit.
+Implementation commit `863412a7930bf44e99e6537c84336962a3d836e0` was pushed normally
+to `origin/main`, and the remote SHA was verified equal. No force push was used.
+Only this repository received the verified account's noreply Git identity.
+
+The following documentation-only handoff commit records these verified results;
+the final SHA is repository `HEAD` / remote `main` and is reported in the delivery
+conversation. Deployment services remain running. No privileged action is pending;
+only the user's explicitly manual external-machine check remains.

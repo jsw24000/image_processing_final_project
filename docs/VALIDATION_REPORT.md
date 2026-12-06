@@ -20,7 +20,7 @@
 | 真实多任务与模型复用 | passed | 两个等待任务、一个运行任务；只有一个 GPU Worker，后续两次复用权重 |
 | Cloudflare 公网联调 | passed | Quick Tunnel 注册；公网健康、生成、查询、全部资产下载及完整读取验证 |
 | 外部独立机器测试 | manual | 完整客户端和指令已提供；不属于本 Goal 必须亲自执行的测试 |
-| Git 最终交付 | pending | 测试结束后审计、提交并核验 origin/main；完成记录见 PROGRESS.md |
+| Git 交付 | passed | 功能提交 `863412a7930bf44e99e6537c84336962a3d836e0` 已正常推送并核验 origin/main；后续交接文档提交以 main HEAD 为准 |
 
 ## 实际版本与运行配置
 
@@ -153,3 +153,7 @@ Quick Tunnel 重启会换域名、无持续可用性保证；实际 URL 不提�
 默认终态资产保留 7 天、jobs 目录 100GiB 清理阈值；模型权重不会随任务清理。
 当前未解决事项为模型的边缘几何限制与外部机器人工测试；不需要新增管理员操作。
 长期生产部署、Named Tunnel、前端及 Stage 1 算法不属于此次交付范围。
+
+Git 提交前已审计全部 57 个版本化文本文件（约 170KB），未包含实际 API key、
+临时公网 URL、模型权重、环境、运行资产或 SSH 私钥。原远端为空，普通 push 创建 main，
+没有 force push。仅本仓库设置了已核验 GitHub 账户的 noreply 作者身份，未改父级/全局配置。
