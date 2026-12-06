@@ -151,22 +151,91 @@ unset FLASHWORLD_API_KEY
 
 ## 启停与日志
 
+以下用于已经完成安装的 GPU 主机，在主机终端执行；Windows 客户端可先 SSH 登录。
+先进入项目根目录；本次部署的位置如下，其他机器替换为实际路径：
+
+```bash
+cd /home/3dsm/Desktop/JSWprobe/image_processing_final_project
+```
+
+脚本会自动读取项目 `.env` 并使用数据盘上的独立环境，无需手动激活 Conda，
+也无需再次安装环境或下载模型。当前使用 tmux 后台运行，**未配置开机自启**；
+关闭 SSH 或客户端不影响服务，主机重启后需要重新执行下面的启动步骤。
+
+### 启动
+
+先启动 API，等默认端口 8000 的健康检查返回 HTTP 200，再启动公网 Tunnel。
+以下 curl 会重试连接，等待 API 完成启动；如修改了 FLASHWORLD_PORT，请同步替换端口。
+
 ```bash
 bash scripts/services.sh start api
-bash scripts/services.sh stop api
-bash scripts/services.sh restart api
-bash scripts/services.sh status api
-bash scripts/services.sh logs api
+curl --noproxy '*' --fail --retry 15 --retry-connrefused --retry-delay 2 \
+  http://127.0.0.1:8000/api/health
 bash scripts/services.sh start tunnel
+```
+
+若健康检查仍失败，先查看 API 日志并处理错误，再启动 Tunnel。
+启动命令遇到已存在的对应 tmux 会话会直接返回，不会重复启动。
+模型按任务懒加载，首次启动时 health 返回 `model_ready: false` 仍可提交任务。
+
+### 关闭
+
+先关闭公网 Tunnel，再关闭 API 和它管理的 GPU Worker：
+
+```bash
 bash scripts/services.sh stop tunnel
+bash scripts/services.sh stop api
+```
+
+只关闭 Tunnel 时，本地 API 和 GPU Worker 仍会运行。关闭或重启 API 会中断
+正在生成的任务；这些任务会标记为 failed/interrupted，等待任务与已完成结果保留。
+希望保留当前生成时，请等该任务完成后再关闭 API。
+
+### 重启
+
+仅重启 API（保留正在运行的 Tunnel 及其公网地址）：
+
+```bash
+bash scripts/services.sh restart api
+```
+
+仅重启 Tunnel（API 需已启动；**公网地址会更换**）：
+
+```bash
 bash scripts/services.sh restart tunnel
+```
+
+重启 Tunnel 后，从日志取得新地址并更新客户端的 Base URL。
+
+### 状态与日志
+
+```bash
+bash scripts/services.sh status api
+bash scripts/services.sh status tunnel
+curl --noproxy '*' --fail http://127.0.0.1:8000/api/health
+```
+
+`status` 的 running/stopped 仅表示对应 tmux 会话是否存在；API 是否正常、模型
+是否就绪及队列状态需结合健康检查。日志查看命令按需选一个执行：
+
+```bash
+bash scripts/services.sh logs api
+```
+
+```bash
 bash scripts/services.sh logs tunnel
 ```
 
+`logs` 会持续跟随输出；此时按 Ctrl-C 只退出日志查看，不会关闭后台服务。
+默认日志目录为 `/data/3dsm/image_processing_final_project/logs/`，
+两个 console 文件分别是 `api-console.log` 和 `tunnel-console.log`。
+Tunnel 日志含本机当前临时公网地址，勿提交到公开仓库。
+
 仅管理 `painting-world-api` 和 `painting-world-tunnel` tmux session；不操作其他会话。
-可用 `tmux attach -t painting-world-api`，Ctrl-b d 分离。停止通过 Ctrl-C 优雅关闭，
-只在本项目 Worker 的任务超时/错误时 terminate/kill 该子进程。
-详细应用日志：`logs/api.log`、`logs/worker.log`，按 10MiB 轮转、3 个备份。
+如需进入会话，可用 `tmux attach -t painting-world-api` 或
+`tmux attach -t painting-world-tunnel`；按 Ctrl-b 后松开，再按 d 可分离并保持服务运行。
+进入服务会话后按 Ctrl-C 会停止该服务；日常关闭请使用上述 stop 命令。
+详细应用日志：数据根目录下 `logs/api.log`、`logs/worker.log`，按 10MiB 轮转、3 个备份。
 console 日志供查看上游输出和 tunnel URL，需在停止对应服务后自行归档或截断。
 
 模型或接口异常：先查 job_id 的错误状态，再查应用日志，不把 traceback 发给公网调用者。

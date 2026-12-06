@@ -77,7 +77,11 @@ bash scripts/services.sh logs tunnel
 使用日志中的当前 trycloudflare HTTPS Base URL；不提交真实临时 URL 或调用凭证。
 外部机器执行同一个 `scripts/test_api.py` 即可提交、轮询、下载并验证，完整指令见
 [部署指南](docs/DEPLOYMENT.md#外部机器测试)。最终外部独立机器测试由用户完成。
-用 `services.sh stop|restart|status|logs api|tunnel` 管理本项目 tmux 服务。
+
+日常启动、关闭、重启、健康检查和日志命令见
+[部署指南：启停与日志](docs/DEPLOYMENT.md#启停与日志)。启动时先 API 后 Tunnel，
+关闭时先 Tunnel 后 API。服务在 tmux 后台运行，关闭 SSH 不影响服务；
+当前未配置开机自启，主机重启后需手动启动。重启 Tunnel 会更换公网地址。
 
 ## 输出与扩展
 
