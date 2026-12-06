@@ -1,0 +1,98 @@
+# 穿越画境 · Image-to-3D 后端
+
+将一张已写实化的风景图交给 FlashWorld，生成可供 Web 端使用的 Gaussian 场景。
+本次仅实现 Stage 2，不含前端、山水画写实化算法或模型训练。
+已在 RTX PRO 6000 Blackwell 完成官方示例、自然风景、本地/公网真实 HTTP 测试、
+重启恢复和单 Worker 队列复用。实测数值与几何限制见 [验证报告](docs/VALIDATION_REPORT.md)。
+
+```text
+Stage 1（后续协作）                  本仓库 Stage 2
+传统山水画 → 写实风景图 ──────> authenticated FastAPI → persistent queue
+                                                    → single GPU FlashWorld
+                                                    → SPZ / PLY / previews / metadata
+```
+
+## Quick Start
+
+需要 NVIDIA GPU、CUDA 12.8、独立可写数据盘、Conda、Git 和 tmux。
+当前部署目标为单 RTX PRO 6000 Blackwell（sm_120），PyTorch 使用 cu128。
+
+```bash
+git clone https://github.com/jsw24000/image_processing_final_project.git
+cd image_processing_final_project
+cp .env.example .env
+chmod 600 .env
+# 在 .env 设置 FLASHWORLD_DATA_ROOT 和随机 FLASHWORLD_API_KEY（32+字符）
+python -c 'import secrets; print(secrets.token_urlsafe(32))'
+bash scripts/setup_env.sh
+bash scripts/download_models.sh
+source scripts/runtime_env.sh
+python scripts/check_cuda.py
+python scripts/fetch_test_image.py
+python scripts/smoke_test.py --image "$FLASHWORLD_DATA_ROOT/assets/fronalpstock.jpg" \
+  --output "$FLASHWORLD_DATA_ROOT/assets/landscape"
+bash scripts/services.sh start api
+python scripts/test_api.py --base-url http://127.0.0.1:8000 \
+  --image "$FLASHWORLD_DATA_ROOT/assets/fronalpstock.jpg" \
+  --output "$FLASHWORLD_DATA_ROOT/assets/http-local"
+```
+
+下载前先核对挂载、权限和容量。若无专属目录，管理员的最小创建命令见
+[部署指南](docs/DEPLOYMENT.md)。权重约 55GB，环境和结果另需空间；均放在数据盘。
+源码由固定 commit 的下载脚本管理，运行时离线复用权重，无需重复下载。
+
+## API
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | /api/health | HTTP、模型、Worker 与队列状态，公开 |
+| POST | /api/generate | 上传 JPEG/PNG、prompt/seed/trajectory，立即返回 202/job_id |
+| GET | /api/jobs/{job_id} | queued/running/completed/failed 与资产相对 URL |
+| GET | /api/assets/{job_id}/{filename} | 认证流式下载，支持 Range |
+| GET | /docs、/openapi.json | 接口文档 |
+
+除健康检查外的 `/api/*` 需 `X-API-Key`，凭证放在本地 `.env` 或可信应用服务器，
+不能写入公开网页前端代码。默认最多 3 个等待任务、1 个 GPU 推理；SQLite 持久化，
+子进程隔离模型加载/推理/导出，超时与错误后回收。上传、图像大小、CORS、磁盘保留期
+均可配置。完整协议与错误码见 [API 文档](docs/API.md)。
+
+```bash
+source scripts/runtime_env.sh
+curl --fail-with-body -H "X-API-Key: $FLASHWORLD_API_KEY" \
+  -F "image=@$FLASHWORLD_DATA_ROOT/assets/fronalpstock.jpg;type=image/jpeg" \
+  -F seed=42 http://127.0.0.1:8000/api/generate
+```
+
+## 公网联调
+
+本地真实 HTTP 测试通过后：
+
+```bash
+source scripts/runtime_env.sh
+python scripts/install_cloudflared.py
+bash scripts/services.sh start tunnel
+bash scripts/services.sh logs tunnel
+```
+
+使用日志中的当前 trycloudflare HTTPS Base URL；不提交真实临时 URL 或调用凭证。
+外部机器执行同一个 `scripts/test_api.py` 即可提交、轮询、下载并验证，完整指令见
+[部署指南](docs/DEPLOYMENT.md#外部机器测试)。最终外部独立机器测试由用户完成。
+用 `services.sh stop|restart|status|logs api|tunnel` 管理本项目 tmux 服务。
+
+## 输出与扩展
+
+- **SPZ v3**：压缩 Gaussian 格式，未来 Web Demo 的优先加载资产；viewer 需支持 v3。
+- **PLY**：标准 3DGS DC/f_rest、opacity logit、log scale、wxyz quaternion，可研究/编辑/备份。
+- **metadata.json**：参数、版本、相机、裁剪、耗时、显存、点数及 SHA256；未知物理尺度为 null。
+- **preview.mp4 / PNG**：生成轨迹上的新视角。单图生成不保证远距离自由探索或完整 360° 几何。
+
+Stage 1 可独立提供写实图后调用现有 API；也可未来增加 ImageTranslationService 和
+组合 Pipeline，保持 Image-to-3D 接口不变。模块边界见 [架构](docs/ARCHITECTURE.md)。
+协作者/Agent 先读 [AGENTS.md](AGENTS.md)。CPU 测试 `python -m pytest` 仅验证协议及
+故障管理，不能替代真实 GPU 模型与真实 HTTP 测试。
+
+## 第三方模型
+
+感谢 [FlashWorld](https://github.com/imlixinyang/FlashWorld)（Li et al., ICLR 2026）、
+Wan、gsplat、diffusers 和 SPZ。FlashWorld **代码 Apache-2.0，权重 CC-BY-NC-SA-4.0**，
+二者不可混同。固定 SHA、图片署名、许可与兼容处理见 [第三方说明](docs/THIRD_PARTY.md)。

@@ -1,0 +1,134 @@
+# Project guide
+
+## Scope
+
+「穿越画境」has two stages: Chinese painting → photorealistic landscape (Stage 1),
+then image → Gaussian scene (Stage 2). This repository implements **Stage 2 only**.
+`TASK.md` defines the delivery acceptance criteria. Never describe mock outputs,
+imports, downloaded weights or an unexecuted command as successful real inference.
+Use Chinese for collaborator reports and documentation; use English code/filenames.
+
+## Repository and module boundaries
+
+This is an independent repository nested under a different `JSWprobe` repository.
+Run Git commands from this root. Do not change the parent's files/config/history.
+Target: `jsw24000/image_processing_final_project`, branch `main`; no force pushes.
+
+- `backend/app.py`: app factory/lifecycle; no model import at module load.
+- `backend/api/`: multipart contract, authentication/body guard, status/downloads.
+- `backend/core/`: validated environment settings and rotating logs.
+- `backend/services/job_manager.py`: SQLite state, bounded queue, one subprocess,
+  timeout/error recovery, terminal-asset retention and exclusive instance lock.
+- `backend/services/gpu_worker.py`: the only production CUDA subprocess entry point.
+- `backend/services/world_generation/`: reusable adapter, bounded camera presets,
+  local-only weight resolution and conventional Gaussian PLY/SPZ export.
+  Do not put HTTP behavior here.
+- `backend/pipelines/image_to_3d.py`: Stage 2 orchestration boundary.
+- `backend/services/image_translation/README.md`: future Stage 1 integration contract.
+- `scripts/`: installation, real inference, HTTP test and service lifecycle commands.
+- `tests/`: CPU protocol/failure tests; never production-selectable mock inference.
+- `configs/model-lock.json`: source/dependency/weight revisions and license metadata.
+- `third_party/FlashWorld/`: ignored, clean official checkout, created by fetch script.
+
+## Storage and environment
+
+Before large downloads, use `findmnt -T`, `df -hT` and `test -w` to confirm the
+configured data root is on a writable data filesystem. Never silently fall back
+to the system disk or change `/data` permissions. Default dedicated root:
+`/data/3dsm/image_processing_final_project` (override `FLASHWORLD_DATA_ROOT`).
+Weights, caches, environments, uploads, job outputs, downloads and logs belong
+there. Source/config/docs stay here. Do not change base or other research environments.
+
+`source scripts/runtime_env.sh` loads ignored `.env` and configures cache paths,
+CUDA 12.8, sm_120 and the dedicated environment. Install with
+`bash scripts/setup_env.sh`; download with `bash scripts/download_models.sh`.
+Use PyTorch 2.8.0+cu128 / torchvision 0.23.0 for Blackwell rather than upstream's
+older wheel. Keep the three Git dependency commits from the upstream README.
+Do not install optional SageAttention as a prerequisite for basic operation.
+
+Keep the upstream checkout clean at the pinned commit. `fetch_upstream.sh` refuses
+dirty checkouts. Compatibility changes belong in the adapter or a documented patch,
+not an untracked upstream edit. Weights load offline after the downloader writes
+the project's private cache reference; source does not fetch new revisions at runtime.
+See `docs/THIRD_PARTY.md` for the distinct code and weight licenses.
+
+## Run and verify
+
+```bash
+source scripts/runtime_env.sh
+python scripts/check_cuda.py
+python scripts/smoke_test.py --official-json third_party/FlashWorld/examples/1.json \
+  --output "$FLASHWORLD_DATA_ROOT/assets/official-example"
+python scripts/smoke_test.py --image /path/to/landscape.jpg \
+  --output "$FLASHWORLD_DATA_ROOT/assets/landscape" --trajectory landscape
+bash scripts/services.sh start api
+python scripts/test_api.py --base-url http://127.0.0.1:8000 --image /path/to/landscape.jpg \
+  --output "$FLASHWORLD_DATA_ROOT/assets/http-test"
+python -m pytest
+bash scripts/services.sh start tunnel
+```
+
+Create `.env` from `.env.example` and set a random API key (32+ characters), with
+mode 600, before serving. Never print the key in logs or commit it. Client test
+reads `FLASHWORLD_API_KEY` or `--key-file`. `/api/health` is public; generate/status/
+assets require `X-API-Key`. `/docs` and `/openapi.json` are available publicly.
+Use `services.sh stop|restart|status|logs api|tunnel` for owned sessions only.
+
+## GPU/process rules
+
+Inspect `nvidia-smi` before starting experiments. Do not terminate other users'
+jobs, research processes, Xorg, ToDesk, desktop services or unrelated tmux sessions.
+Use one API/Uvicorn worker. The data-root lock prevents duplicate instances sharing
+that root; it cannot stop another project from using this GPU. Coordinate any
+additional standalone smoke test with the service and stop this project's worker
+first. Do not modify the driver, system CUDA, proxy, firewall or permissions.
+Provide precise manual administrator commands if a privileged action is essential.
+
+## Implementation and security conventions
+
+Python with type-oriented interfaces, small modules and explicit names. Settings
+come from `Settings` and `.env`, not machine-specific business-code literals.
+Keep secrets out of error responses; log detailed failures on the server.
+Use actual stages, never invented percentages. Preserve `queued/running/completed/failed`.
+Keep authentication before multipart parsing; retain streaming body/image limits,
+queue limit, one GPU subprocess, timeout recycling and download allowlists.
+Do not expose arbitrary upstream parameters or paths. Verify files with readers,
+counts and checksums, not suffixes. SPZ is the preferred Web format; PLY preserves
+the conventional 3DGS field layout. Store camera conventions and mark unknown
+metric scale/physical orientation as null rather than inventing them.
+
+Long-lived API keys belong in a trusted application server, never public browser
+JavaScript. CORS is explicit and empty by default; it is not authentication.
+Only completed/failed assets are pruned; SQLite history remains. Download retained
+results before expiry. Keep logs/temporary tunnel URL private and off GitHub.
+
+## Stage 1 extension
+
+Independent Stage 1: caller uploads its returned real image to `/api/generate`.
+Integrated Stage 1: add a translation service and a separate painting-to-world
+pipeline composing it with `ImageTo3DPipeline`. Preserve the direct Image-to-3D
+endpoint. Do not fabricate translation results or depend on an unfinished service.
+
+## Tests and delivery
+
+Run CPU API/queue/failure/restart tests after relevant code changes. Run real CUDA
+and HTTP E2E tests when changing adapter/model/worker integration. Document actual
+commands, model versions, parameters, timings, peak memory and quality limitations
+in `docs/VALIDATION_REPORT.md`; distinguish measured results from upstream claims.
+Do not rerun expensive generation without a verification reason.
+
+Before committing inspect `git status`, diff, every new file, tracked file sizes,
+ignore rules and potential credentials/temporary URLs. Never commit `.env`, keys,
+SSH/proxy credentials, weights, environments, caches, SQLite, generated PLY/SPZ/video
+or large downloaded inputs. Preserve third-party license notices. Commit meaningful
+stages, push normally and verify the remote `main` SHA.
+
+## Known model/service limits
+
+Single-view generative geometry may hallucinate, float or expose holes outside a
+bounded camera path; it is not metric reconstruction or a guaranteed 360° world.
+Inputs are center-cropped to 704×480. Current presets use 24 anchor views and four
+official denoising timesteps. Initial model load is slower than a warm task.
+Quick Tunnel hostnames change, have no uptime guarantee and require outbound
+Cloudflare connectivity. External-machine final verification is manual.
+See the validation report for current measured results and unresolved blockers.

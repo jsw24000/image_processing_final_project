@@ -1,0 +1,155 @@
+# 实测验证报告
+
+日期：2026-12-06（Asia/Shanghai）。验收依据：根目录 TASK.md。
+本报告的生成、CUDA、文件读取、HTTP 和公网结果均来自本机实际执行；外部独立机器
+最终测试由用户手动完成。公网临时 URL 和私密凭证只在会话/本机私密文件中提供。
+
+## 验收状态
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| 独立仓库、父仓库隔离 | passed | 本目录独立 .git；父 JSWprobe 文件/配置/历史未修改 |
+| 单 GPU、驱动、nvcc、数据盘权限 | passed | RTX PRO 6000 sm_120；专属数据根重新核对挂载与写权限 |
+| 源码、依赖、权重与许可 | passed | 固定 SHA；10 个必需大权重文件合计 55,116,358,488 bytes，全部 SHA256 核验 |
+| Blackwell CUDA / FP8 / gsplat | passed | 实际 BF16、FP8 scaled_mm、gsplat CUDA rasterization 执行成功 |
+| 官方示例及自然风景生成 | passed | 两个独立真实模型进程，读取 PLY/SPZ 并导出视频与 PNG |
+| 模块化后端与 Stage 1 边界 | passed | API / queue / pipeline / adapter 分离；Stage 1 仅保留集成契约 |
+| 安全与异常协议 | passed | 9 项 CPU/格式测试及真实 TCP HTTP 错误码测试，详见下文 |
+| 本地真实 HTTP E2E | passed | 提交→轮询→完整下载→PLY/SPZ reader、SHA256/字节数验证 |
+| 重启持久化 | passed | completed 状态保存，元数据字节一致，PLY/SPZ Range 下载一致 |
+| 真实多任务与模型复用 | passed | 两个等待任务、一个运行任务；只有一个 GPU Worker，后续两次复用权重 |
+| Cloudflare 公网联调 | passed | Quick Tunnel 注册；公网健康、生成、查询、全部资产下载及完整读取验证 |
+| 外部独立机器测试 | manual | 完整客户端和指令已提供；不属于本 Goal 必须亲自执行的测试 |
+| Git 最终交付 | pending | 测试结束后审计、提交并核验 origin/main；完成记录见 PROGRESS.md |
+
+## 实际版本与运行配置
+
+- Ubuntu 22.04.5，128 个逻辑 CPU，约 188GiB 内存。
+- RTX PRO 6000 Blackwell Workstation Edition，97887MiB，Compute Capability 12.0。
+- NVIDIA Driver 570.211.01，CUDA Toolkit / nvcc 12.8.93。
+- Python 3.10.22，PyTorch 2.8.0+cu128，torchvision 0.23.0+cu128。
+- diffusers 0.36.0.dev0、gsplat 1.5.2、SPZ 1.1.0、transformers 4.57.0。
+- FastAPI 0.123.0、Starlette 0.50.0、Pydantic 2.11.10、Uvicorn 0.38.0。
+- FlashWorld source：`424db4487de308a39e5137afbe85e7568a96193f`。
+- FlashWorld checkpoint revision：`6a8e88c6f88678ac098e4c82675f0aee555d6e5d`。
+- Wan revision：`b8fff7315c768468a5333511427288870b2e9635`。
+- gsplat / diffusers / SPZ Git SHA 见 `configs/model-lock.json`；完整安装快照见
+  `configs/requirements-lock.txt`。上游源码保持干净。
+
+所有真实测试使用默认无 CPU offload 模式、无可选 SageAttention。官方实现的 FP8
+transformer、BF16 VAE/reconstruction 与 PyTorch SDPA 路径实际运行成功。
+生成分辨率 704×480，24 个 anchor cameras，4 个官方 denoising timesteps
+`[0,250,500,750]`，视频 15fps。官方示例 image_index=6，其他测试 image_index=0。
+
+输入：固定源码 `examples/1.json` 的湖岸图；Hannes Röst 的 Fronalpstock 山地摄影全景
+（1280×575 缩略图，模型中心裁剪为 704×480）。来源、署名与许可见 THIRD_PARTY.md。
+风景 prompt 为 `A photorealistic alpine mountain landscape with forests, cliffs and villages.`。
+
+## 真实推理测量
+
+单位：秒、GiB、MiB。冷加载列仅是模型初始化；生成总耗时不含冷加载，包含推理、视频、
+导出、完整读取/校验及三张额外渲染图。推理+视频列直接测量官方 generate 调用，
+不能把它当成论文中仅网络推理的秒级指标。显存为 PyTorch allocator 峰值（分配/保留），
+包含生成与预览，不是声称 nvidia-smi 的连续采样峰值。
+
+| 测试 | seed | 冷加载 s | 推理+视频 s | 生成总计 s | 峰值分配/保留 GiB | SPZ MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| 官方湖岸示例 | 42 | 42.40 | 11.37 | 32.21 | 42.21 / 49.38 | 67.91 |
+| 自然山地 / landscape | 42 | 30.36 | 11.34 | 32.73 | 42.21 / 49.38 | 64.01 |
+| 本地 HTTP / landscape | 42 | 29.19 | 11.30 | 32.63 | 42.21 / 49.38 | 64.01 |
+| 公网 HTTP / landscape | 42 | 30.13 | 11.38 | 32.51 | 42.21 / 49.38 | 64.01 |
+| 真实队列 / forward | 43 | 0.00 | 10.86 | 36.35 | 42.21 / 49.38 | 63.82 |
+| 真实队列 / orbit | 44 | 0.00 | 10.15 | 32.07 | 42.21 / 49.38 | 62.94 |
+
+每次均导出 **4,055,040 个 Gaussian**、degree-2 SH。PLY 均为 **665,027,567 bytes
+（634.22MiB）**，无 opacity pruning。SPZ 为 v3，有损压缩；均由完整 SPZ C++ reader
+读取，PLY 由 plyfile 和 SPZ 的标准 PLY converter 读取。文件内容有限值检查、点数、
+文件大小及 SHA256 保存在各自 metadata.json。HTTP 下载逐文件核对 SHA256/字节数。
+
+官方与自然风景的 MP4 由 ffprobe 实际解析：H.264、704×480、346 帧、15fps、23.067s，
+文件分别为 11,028,040 和 17,362,904 bytes。预览是新视角渲染，不是重复播放输入照片。
+
+## 多视角质量与探索范围
+
+已观察官方原视角/末视角、山地原图/重建/生成末视角，以及山地同一场景的 reference、
+lateral、forward、orbit 四个探查视角，各有 PLY 和解码 SPZ 的渲染。探查横移/前进
+距离为 0.1376817 **生成坐标单位**（0.15×T_norm）；环绕 5°，半径 1.835756。
+这不是米制标定。实际生成的 landscape 轨迹是 x:0→0.45、z:0→-0.8、yaw:0→0.08rad。
+
+- 原视角保留山脊、树林、村落与湖岸的大体布局；高频纹理变软、局部建筑/云和植被被重绘。
+- 前推与生成轨迹末端可形成放大和视差，但远山深度、近景拉伸不应当视为真实测量。
+- 横移右边缘和小环绕左边缘出现明显糊带/边界覆盖不足，局部纹理有扩散、拉伸。
+  中心抽样视图未见大片白色空洞；不能据此保证整个场景没有漂浮点或几何破碎。
+- PLY 与解码 SPZ 的四视图平均绝对 RGB 差为 **0.008480668 / [0,1]**。
+  这是压缩对比，不是对 ground truth 的重建精度或论文 benchmark。
+
+当前适合沿有限相机路径浏览；不具备完整闭合、可靠远距离自由漫游或 360° 几何保证。
+没有修改网络或训练来掩盖这些模型限制。生成相机和内参来源明确记录为官方 JSON /
+人工预设，原照片真实标定、物理外参、重力方向与米制尺度未知项为 null。
+metadata 同时给出初始生成相机 C2W、像素 K、归一化轨迹与导出坐标变换。
+
+## HTTP、队列和恢复
+
+本地 `scripts/test_api.py` 实际完成 202 提交、阶段轮询、全部资产下载与完整 reader
+校验，客户端总耗时 **80.55s**；GPU 工作期间健康检查最大 **0.0059s**。
+公网同一客户端经实际 HTTPS Quick Tunnel 完成同样流程，总耗时 **243.62s**，
+轮询期间健康检查最大 **0.1223s**。这些客户端总耗时包含网络与大文件校验。
+
+真实队列测试在公网任务运行时又提交 forward/orbit：观测 queued=2、running 最大=1，
+全过程只有一个 GPU Worker PID，三项任务全部完成；两个后续任务 model_reused=true，
+本任务模型加载耗时为 0。没有用多个 Uvicorn worker 重复加载模型。
+
+真实服务重启后，旧 completed 记录保留，metadata 字节相同；PLY/SPZ 的 206 Range
+首 64KiB 与此前完整校验的下载文件相同。下载仍要求认证，模型在下一任务时重新载入。
+
+真实 TCP HTTP 检查：health/docs/openapi=200；无 key / 错 key=401；损坏图片=422；
+未知 job=404；编码目录穿越=404；超限上传=413。单 key 服务不做用户间任务隔离。
+
+`python -m pytest`：**9 passed**（模型环境 Python 3.10）。早期独立 Python 3.13
+测试环境也完成 8 项协议测试。测试包括上传/CORS、队列上限、Range、路径和符号链接、
+重启 running 中断/queued 恢复、终态清理/磁盘不足，以及完整 SPZ round-trip。
+OOM、超时、进程崩溃由明确标记的 CPU 协议 Worker 注入，均验证失败后下一个任务可完成；
+未刻意耗尽真实 GPU 显存。真实 FlashWorld E2E 为上述六项独立证据，不由 mock 替代。
+测试仅有上游 TestClient/AnyIO 弃用警告；Ruff 检查通过。
+
+## 已复现问题与适配决策
+
+1. 上游 requirements 为 PyTorch 2.6；本机选择并实测官方 2.8.0+cu128（含 sm_120）。
+2. 固定 diffusers 在 Hub ID 的离线分片路径仍调用 model_info，首轮真实加载失败。
+   Adapter 在初始化期间把五个组件重定向到固定本地 snapshot，并恢复原 loader 方法；
+   模型类、网络和权重未替换。后续真实加载与全部推理均在 Hub offline 模式成功。
+3. 官方 PLY 全部 SH 列命名 f_dc，改为标准 DC/f_rest 通道优先布局。
+4. 官方 SPZ quaternion 排列实测不符合 xyzw。以非对称 quaternion 复现后，
+   改用 SPZ 官方标准 PLY converter；完整 round-trip 的方向、SH、位置验证通过。
+5. chunked 超限原被框架转换为 400，修正后实际返回 413。
+
+## 公网与网络依赖
+
+官方 cloudflared **2026.12.0**，发行二进制 SHA256 核验成功。
+Quick Tunnel 已在 tmux 中注册，协议 HTTP/2，edge location hkg11。
+cloudflared 进程清除 HTTP(S)/ALL_PROXY 后实际连接成功；未配置 SSH 反向代理，
+未修改防火墙、系统驱动、CUDA 或全局代理。公网健康检查直连和现有主机代理路径均成功，
+完整公网客户端使用直连。下载权重时使用了主机现有网络代理和官方 CDN 分块直连；
+权重缓存齐全后模型通过固定本地路径离线载入。
+
+初次公网直连健康请求约 19.59s、经现有代理约 1.87s，说明网络路径有差异；
+不把这类客户端网络时延归因于 GPU 阻塞。没有发现依赖用户本地电脑 SSH 反向代理的连接。
+外部独立机器最终连通性仍由用户按 DEPLOYMENT.md 手动验证，不等待其结束。
+Quick Tunnel 重启会换域名、无持续可用性保证；实际 URL 不提交公开仓库。
+
+## 路径、证据和后续事项
+
+专属数据根 `/data/3dsm/image_processing_final_project`：
+
+- 权重：`cache/huggingface/hub/`；固定路径清单 `models/manifest.json`。
+- 环境：`envs/flashworld/`；其余编译、pip、Torch 缓存也在数据盘。
+- 独立真实生成：`assets/official-example/`、`assets/landscape/`（含 probes）。
+- HTTP 全量下载副本：`assets/http-local/`、`assets/http-public/`。
+- 持久任务、输出与状态：`jobs/<id>/output/`、`jobs.sqlite3`。
+- 私密执行证据：`logs/cuda-check.log`、`pytest-model-env.log`、`official-example.log`、
+  `landscape.log`、`http-local.log`、`http-public.log`、`http-negative.json`、
+  `http-restart.json`、`http-real-queue.json`、`tunnel-console.log`。
+
+默认终态资产保留 7 天、jobs 目录 100GiB 清理阈值；模型权重不会随任务清理。
+当前未解决事项为模型的边缘几何限制与外部机器人工测试；不需要新增管理员操作。
+长期生产部署、Named Tunnel、前端及 Stage 1 算法不属于此次交付范围。

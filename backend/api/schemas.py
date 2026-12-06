@@ -1,0 +1,20 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class JobAccepted(BaseModel):
+    job_id: str = Field(description="Opaque job identifier; use it for status polling")
+    status: Literal["queued"] = "queued"
+
+
+class JobStatus(BaseModel):
+    job_id: str
+    status: Literal["queued", "running", "completed", "failed"]
+    stage: str | None = Field(default=None, description="Actual processing stage, without estimated percentages")
+    created_at: float = Field(description="Unix timestamp in seconds")
+    updated_at: float
+    model: str = "flashworld"
+    assets: dict[str, str] = Field(default_factory=dict, description="Paths relative to the API origin; authentication required")
+    error: dict[str, str] | None = None
+    expired: bool = False
