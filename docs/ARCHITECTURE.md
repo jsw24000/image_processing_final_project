@@ -1,6 +1,7 @@
 # 后端架构
 
-当前只接收已写实化的单张图像。Stage 1 未实现，也没有对外部写实化服务的隐式依赖。
+直接 /api/generate 接收单张图像，仍不依赖 Stage 1。另有 /api/preprocess 提供校验透传，
+/api/realistic 集成队友的 CPU 参考处理算法和外部图片供应商。
 
 ```text
 Caller ── JPEG/PNG + X-API-Key ──> FastAPI (127.0.0.1:8000, 1 worker)
@@ -76,9 +77,13 @@ API 和 worker 应用日志按 10MiB×4 轮转；tmux console 日志需人工维
 
 ## 扩展边界
 
+ImageTranslationService 在 API 进程中协调线程内 CPU 处理和异步供应商请求，
+与唯一 CUDA 子进程隔离。Settings 管理配置；写实化有总超时、单请求并发限制和
+输出验证，不重试可能计费的请求。前端把返回 PNG 再提交到既有 preprocess/generate。
+
 - 独立 Stage 1：前端/应用服务先获取写实图，再使用现有 Image-to-3D API。
 - 集成 Stage 1：新增 ImageTranslationService 和 painting-to-world Pipeline，组合
   ImageTo3DPipeline；保留原 API 的直接真实图输入语义。
 
-暂不引入 Redis、Celery、训练、前端或复杂分布式设施。单 key 面向课程组员联调，
+暂不引入 Redis、Celery、训练或复杂分布式设施。前端在独立仓库。单 key 面向课程组员联调，
 不提供多租户隔离；任一合法 key 持有者可读取此服务的所有任务。

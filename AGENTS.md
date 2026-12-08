@@ -3,7 +3,10 @@
 ## Scope
 
 「穿越画境」has two stages: Chinese painting → photorealistic landscape (Stage 1),
-then image → Gaussian scene (Stage 2). This repository implements **Stage 2 only**.
+then image → Gaussian scene (Stage 2). Stage 2 runs locally; the team's Stage 1
+CPU reference algorithm and external image-provider adapter are now integrated.
+`/api/preprocess` validates and preserves original bytes. Wavelets and edges are
+used only inside `/api/realistic`. Preserve direct Stage 2 access.
 `TASK.md` defines the delivery acceptance criteria. Never describe mock outputs,
 imports, downloaded weights or an unexecuted command as successful real inference.
 Use Chinese for collaborator reports and documentation; use English code/filenames.
@@ -24,7 +27,8 @@ Target: `jsw24000/image_processing_final_project`, branch `main`; no force pushe
   local-only weight resolution and conventional Gaussian PLY/SPZ export.
   Do not put HTTP behavior here.
 - `backend/pipelines/image_to_3d.py`: Stage 2 orchestration boundary.
-- `backend/services/image_translation/README.md`: future Stage 1 integration contract.
+- `backend/services/image_translation/`: CPU references, external image provider,
+  validation and Stage 1 orchestration; no CUDA lifecycle here.
 - `scripts/`: installation, real inference, HTTP test and service lifecycle commands.
 - `tests/`: CPU protocol/failure tests; never production-selectable mock inference.
 - `configs/model-lock.json`: source/dependency/weight revisions and license metadata.
@@ -104,10 +108,13 @@ results before expiry. Keep logs/temporary tunnel URL private and off GitHub.
 
 ## Stage 1 extension
 
-Independent Stage 1: caller uploads its returned real image to `/api/generate`.
-Integrated Stage 1: add a translation service and a separate painting-to-world
-pipeline composing it with `ImageTo3DPipeline`. Preserve the direct Image-to-3D
-endpoint. Do not fabricate translation results or depend on an unfinished service.
+The frontend calls `/api/realistic` (PNG), `/api/preprocess` (exact passthrough),
+then `/api/generate` (queued job). Direct `/api/generate` remains independent.
+`IMAGE_API_BASE_URL`, `IMAGE_API_KEY`, `IMAGE_MODEL` are private server settings,
+distinct from FLASHWORLD_API_KEY. One paid request at a time, no automatic retry.
+Real paid tests require explicit user approval for the external destination and
+possible fees. Mock-provider tests prove protocols only. Runtime code must not
+import from the ignored handoff ZIP/folder; deployable service code is tracked.
 
 ## Tests and delivery
 

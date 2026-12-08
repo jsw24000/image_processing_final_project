@@ -90,6 +90,9 @@ OFFLOAD_VAE 会明显变慢；不要把不同 offload 的测量结果混为同�
 
 ## 本地 API 与自动验证
 
+2026-12-08 新增的预处理透传和写实化服务使用相同 API 进程。依赖、供应商私密配置、
+前端接入和免费/计费测试边界见 [交接模块接入](IMAGE_SERVICES.md)。
+
 ```bash
 source scripts/runtime_env.sh
 python -m pytest

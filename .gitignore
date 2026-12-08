@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+/handoff_backend.zip
+/handoff_backend/
 .venv/
 venv/
 envs/

@@ -9,6 +9,7 @@ from backend.api.middleware import BodyTooLarge, RequestGuard
 from backend.api.routes import router
 from backend.core.config import Settings
 from backend.core.logging import configure_logging
+from backend.services.image_translation.service import ImageTranslationService
 from backend.services.job_manager import JobManager
 
 
@@ -20,6 +21,7 @@ def create_app(settings=None, manager_factory=JobManager):
         settings.prepare()
         configure_logging(settings.data_root)
         app.state.settings = settings
+        app.state.image_translation = ImageTranslationService(settings)
         app.state.manager = manager_factory(settings)
         await run_in_threadpool(app.state.manager.start)
         try:
@@ -28,7 +30,7 @@ def create_app(settings=None, manager_factory=JobManager):
             await run_in_threadpool(app.state.manager.stop)
 
     app = FastAPI(title="FlashWorld Image-to-3D API", version="0.1.0", lifespan=lifespan,
-                  description="Stage 2 only: upload a photorealistic image; poll for authenticated Gaussian assets.")
+                  description="Validate images, optionally translate paintings, and queue authenticated Gaussian scene generation.")
     app.add_middleware(RequestGuard, api_key=settings.api_key.get_secret_value(),
                        max_body_bytes=settings.max_upload_bytes + 64 * 1024)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,

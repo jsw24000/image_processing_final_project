@@ -1,11 +1,13 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="FLASHWORLD_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="FLASHWORLD_", env_file=".env", extra="ignore",
+                                      populate_by_name=True)
     data_root: Path = Path("/data/3dsm/image_processing_final_project")
     source: Path = Path(__file__).resolve().parents[2] / "third_party/FlashWorld"
     api_key: SecretStr = Field(min_length=32)
@@ -22,6 +24,11 @@ class Settings(BaseSettings):
     offload_vae: bool = False
     offload_transformer_during_vae: bool = False
     preview_video: bool = True
+    image_api_base_url: str = Field(default="", validation_alias="IMAGE_API_BASE_URL")
+    image_api_key: SecretStr = Field(default="", validation_alias="IMAGE_API_KEY")
+    image_model: str = Field(default="", validation_alias="IMAGE_MODEL")
+    image_quality: Literal["low", "medium", "high", "auto"] = "medium"
+    image_timeout_seconds: float = Field(default=180, gt=0, le=600)
 
     @field_validator("data_root", "source")
     @classmethod

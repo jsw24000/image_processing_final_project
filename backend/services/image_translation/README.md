@@ -1,13 +1,14 @@
-# Future Stage 1 boundary
+# Image translation service
 
-Current inputs are already photorealistic JPEG/PNG images. No translation model,
-external translation request, fake result or painting detector is implemented.
+The team's handoff v1.1 is integrated here. processing.py retains the wavelet/edge
+reference algorithm; provider.py handles external image edits; service.py validates
+images and controls concurrency, timeout and safe failures. No CUDA model here.
 
-**Independent service:** the caller obtains a real image from Stage 1, then uploads
-it to the existing `POST /api/generate` contract.
+`/api/preprocess` validates and returns original JPEG/PNG bytes unchanged.
+`/api/realistic` uses CPU references and the configured external provider to return
+RGB PNG. The frontend then submits it through the existing Image-to-3D endpoint.
 
-**Integrated service:** add an `ImageTranslationService` with
-`translate(input_path, output_dir, options) -> translated_image_path`, then add a
-separate painting-to-world pipeline that composes that service with
-`ImageTo3DPipeline`. Preserve `/api/generate` as the direct Image-to-3D route.
-Keep Stage 1 model lifecycle, credentials and provenance outside the world adapter.
+No automatic paid retries or runtime imports from the ignored handoff folder.
+Direct `/api/generate` remains independent. See
+[integration documentation](../../../docs/IMAGE_SERVICES.md) for configuration,
+the frontend contract and the distinction between mock and real tests.

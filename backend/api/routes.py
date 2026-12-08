@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Security, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.security import APIKeyHeader
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
+from backend.api.image_handlers import handle_image
 from backend.api.schemas import JobAccepted, JobStatus
 from backend.services.asset_manager import ASSET_TYPES
 from backend.services.job_manager import (
@@ -62,32 +63,23 @@ async def health(request: Request):
     return await run_in_threadpool(request.app.state.manager.health)
 
 
-# Input: a multipart UploadFile named image from either the original or realistic
-# branch. Future output: JPEG/PNG bytes with a matching image Content-Type, ready
-# for /api/generate. Validate and preprocess in the service implementation.
-# Current output: HTTP 501 JSON; no image processing or GPU task is performed.
 @router.post("/preprocess", dependencies=Protected,
-             summary="Preprocess an image (not implemented)",
-             responses={200: {"content": {"image/png": {}, "image/jpeg": {}}},
-                        501: {"description": "Image preprocessing is not implemented"}})
-async def preprocess(image: Annotated[UploadFile, File(description="Painting or realistic image")]):
-    """Accept an image; future implementations return image bytes with an image MIME type."""
-    await image.close()
-    raise HTTPException(501, "Image preprocessing is not implemented")
+             summary="Validate and return the original image without altering its bytes",
+             response_class=Response,
+             responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}})
+async def preprocess(request: Request, image: Annotated[UploadFile, File(description="Painting or realistic image")]):
+    return await handle_image(image, request.app.state.image_translation, translate=False)
 
 
-# Input: the original painting as a multipart UploadFile named image. Future
-# output: generated JPEG/PNG bytes with a matching image Content-Type. Keep the
-# model credentials on the server and adapt any asynchronous provider protocol.
-# Current output: HTTP 501 JSON; no external image-model request is made.
 @router.post("/realistic", dependencies=Protected,
-             summary="Generate a realistic image (not implemented)",
-             responses={200: {"content": {"image/png": {}, "image/jpeg": {}}},
-                        501: {"description": "Image translation is not implemented"}})
-async def realistic(image: Annotated[UploadFile, File(description="Original painting")]):
-    """Accept a painting; future implementations return realistic image bytes and an image MIME type."""
-    await image.close()
-    raise HTTPException(501, "Image translation is not implemented")
+             summary="Translate a painting into a realistic landscape PNG",
+             response_class=Response,
+             responses={200: {"content": {"image/png": {}}},
+                        502: {"description": "Provider or generated-image failure"},
+                        503: {"description": "Provider is not configured"},
+                        504: {"description": "Provider timed out; do not automatically retry"}})
+async def realistic(request: Request, image: Annotated[UploadFile, File(description="Original painting")]):
+    return await handle_image(image, request.app.state.image_translation, translate=True)
 
 
 # Accept request, image and optional model parameters; validate and enqueue, then return JobAccepted.

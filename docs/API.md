@@ -19,9 +19,27 @@
 首次任务前模型尚未加载。worker busy 不妨碍健康检查和状态查询。
 健康响应不公开 GPU 型号、服务器路径或进程详情。
 
-## 图片处理占位接口
+## POST /api/preprocess
 
-`POST /api/preprocess` 和 `POST /api/realistic` 接收 `multipart/form-data` 的 `image` 文件字段，均需 `X-API-Key`。当前两个路由分别由 `preprocess()` 和 `realistic()` 提供，收到有效请求后返回 HTTP 501 和包含 `detail` 的 JSON，处理算法与生图模型调用尚未实现。未来成功响应需要返回图片二进制并设置 `image/png` 或 `image/jpeg`。详细的前端对接需求见项目的 `frontend/API.md`。
+需 X-API-Key，上传 multipart 文件字段 image，限制与 generate 使用同一份 Settings。
+检查实际 JPEG/PNG 内容、像素可解码性、尺寸和体积后，HTTP 200 **原字节返回**。
+Content-Type 为实际编码对应的 image/png 或 image/jpeg；不修改 EXIF、像素、尺寸、
+元数据，不进行小波/边缘算法或外部调用。后续 generate 仍自行规范化输入。
+
+## POST /api/realistic
+
+同样接收 multipart image，需 X-API-Key。内部准备原图、小波结构图和融合边缘图，
+调用服务端配置的 /images/edits 供应商；成功 HTTP 200 返回 RGB PNG 二进制，
+Content-Type 为 image/png，不返回 URL、base64 或任务 JSON。
+
+服务端 .env 配置 IMAGE_API_BASE_URL、IMAGE_API_KEY、IMAGE_MODEL；默认 quality=medium，
+整个流程默认超时 180 秒。每次只允许一个写实化请求，并发占满返回 429 / Retry-After: 30。
+供应商未配置/依赖缺失返回 503，供应商失败或非法结果为 502，超时为 504。
+错误 JSON 使用 detail，隐藏供应商响应正文与凭证。**不自动重试可能已计费的请求**。
+浏览器取消不保证供应商取消。CPU 处理与异步网络不占用 FlashWorld GPU 队列。
+
+前端约定见 [独立前端仓库 API.md](https://github.com/sfgg662/Image-Processing-Frontend/blob/master/API.md)，
+部署和测试说明见 [IMAGE_SERVICES.md](IMAGE_SERVICES.md)。
 
 ## POST /api/generate
 
@@ -94,7 +112,9 @@ assets={}，旧资产 URL 返回 410。请及时下载。
 | 415 | 不支持的声明 MIME 或实际图片格式 |
 | 422 | 损坏图片、图片尺寸、seed/prompt/trajectory 不合法 |
 | 429 | 等待队列已满，Retry-After: 30 |
+| 502 | 写实化供应商失败或生成图片无效 |
 | 503 | 调度线程不可用，需管理员检查 |
+| 504 | 写实化超时；禁止自动重试付费请求 |
 | 507 | 可用磁盘容量低于配置阈值 |
 
 认证通过后具体任务错误通过 failed 状态传达，不用 HTTP 500 冒充长任务进展。

@@ -1,7 +1,8 @@
 # 穿越画境 · Image-to-3D 后端
 
 将一张已写实化的风景图交给 FlashWorld，生成可供 Web 端使用的 Gaussian 场景。
-本次仅实现 Stage 2，不含前端、山水画写实化算法或模型训练。
+实现单 GPU Stage 2，并接入队友的图片校验透传、内部小波/边缘参考处理和外部
+写实化供应商适配器。前端在独立仓库开发，不含模型训练。
 已在 RTX PRO 6000 Blackwell 完成官方示例、自然风景、本地/公网真实 HTTP 测试、
 重启恢复和单 Worker 队列复用。实测数值与几何限制见 [验证报告](docs/VALIDATION_REPORT.md)。
 
@@ -46,6 +47,8 @@ python scripts/test_api.py --base-url http://127.0.0.1:8000 \
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | GET | /api/health | HTTP、模型、Worker 与队列状态，公开 |
+| POST | /api/preprocess | 校验 JPEG/PNG，原字节、原格式透传 |
+| POST | /api/realistic | 内部参考处理后调用外部供应商，返回 RGB PNG |
 | POST | /api/generate | 上传 JPEG/PNG、prompt/seed/trajectory，立即返回 202/job_id |
 | GET | /api/jobs/{job_id} | queued/running/completed/failed 与资产相对 URL |
 | GET | /api/assets/{job_id}/{filename} | 认证流式下载，支持 Range |
@@ -90,8 +93,9 @@ bash scripts/services.sh logs tunnel
 - **metadata.json**：参数、版本、相机、裁剪、耗时、显存、点数及 SHA256；未知物理尺度为 null。
 - **preview.mp4 / PNG**：生成轨迹上的新视角。单图生成不保证远距离自由探索或完整 360° 几何。
 
-Stage 1 可独立提供写实图后调用现有 API；也可未来增加 ImageTranslationService 和
-组合 Pipeline，保持 Image-to-3D 接口不变。模块边界见 [架构](docs/ARCHITECTURE.md)。
+原画分支调用 preprocess → generate → jobs → assets；写实分支先调用 realistic，
+再复用同一流程。配置、收费边界和实测状态见 [交接模块接入](docs/IMAGE_SERVICES.md)。
+直接 Image-to-3D 接口保持不变，模块边界见 [架构](docs/ARCHITECTURE.md)。
 协作者/Agent 先读 [AGENTS.md](AGENTS.md)。CPU 测试 `python -m pytest` 仅验证协议及
 故障管理，不能替代真实 GPU 模型与真实 HTTP 测试。
 

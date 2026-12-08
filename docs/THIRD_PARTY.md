@@ -29,6 +29,13 @@ ICLR 2026. [论文页](https://openreview.net/forum?id=2IftRjRB07)。
 
 ## 兼容层
 
+2026-12-08 接收队友 handoff_backend v1.1。其 processing.py 小波/边缘参考算法以
+源码集成到 backend/services/image_translation/processing.py，来源和原包 SHA256
+见 IMAGE_SERVICES.md；仅整理导入与模块说明。其 service/provider/HTTP 边界按本后端
+Settings、资源限制及鉴权进行适配。交接包未提供独立许可证，不为其另行指定许可。
+新增 PyWavelets 1.8.0（MIT），继续使用已有 opencv-python 4.12.0.88；保留依赖自带许可。
+生图模型通过用户配置的外部服务调用，不在仓库分发其权重或替其声明许可。
+
 - PyTorch 采用 2.8.0+cu128，而非上游 requirements 的 2.6.0，以运行 sm_120。
 - 不安装可选 SageAttention，使用上游提供的 PyTorch SDPA 路径。
 - Adapter 直接复用官方 `GenerationSystem.generate` 和相机归一化，

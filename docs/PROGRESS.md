@@ -69,3 +69,15 @@ The following documentation-only handoff commit records these verified results;
 the final SHA is repository `HEAD` / remote `main` and is reported in the delivery
 conversation. Deployment services remain running. No privileged action is pending;
 only the user's explicitly manual external-machine check remains.
+
+## 2026-12-08 交接模块集成
+
+队友 v1.1 预处理透传与写实化服务已接入既有认证路由，业务代码位于
+backend/services/image_translation，运行时不依赖原始交接目录。原 ZIP 与解压目录
+已加入忽略规则，供应商配置仅保存在私密 .env。Stage 2 任务协议和唯一 GPU Worker 保留。
+
+已完成 22 项隔离 CPU/格式测试、Ruff、pip check、原画和新写实图的真实 GPU E2E，
+两份 PLY/SPZ 均完整读取、点数和 SHA256 验证通过；公网透传、任务查询与 Range 验证通过。
+真实写实化得到 1184×560 PNG，约 43.406 秒。具体数据和测试隔离事件见验证报告。
+前端请求协议无需修改，使用当前私下提供的 Base URL 和既有后端 Key 即可联调。
+浏览器相机与页面部署仍由独立前端项目验收，不冒充本次已经执行的浏览器测试。
