@@ -25,6 +25,7 @@ key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 Protected = [Security(key_header)]
 
 
+# Validate a job ID string and return its canonical value; invalid IDs raise HTTP 404.
 def valid_job_id(value):
     try:
         if uuid.UUID(hex=value).hex != value:
@@ -34,6 +35,7 @@ def valid_job_id(value):
     return value
 
 
+# Validate source image using settings and write normalized RGB PNG to output; returns None.
 def normalize_image(source: Path, output: Path, settings):
     try:
         with warnings.catch_warnings():
@@ -54,11 +56,41 @@ def normalize_image(source: Path, output: Path, settings):
         raise HTTPException(422, "Invalid or unsafe image content") from None
 
 
+# Read manager health from request and return HTTP, worker, model and queue status.
 @router.get("/health", summary="HTTP and GPU worker readiness (no authentication required)")
 async def health(request: Request):
     return await run_in_threadpool(request.app.state.manager.health)
 
 
+# Input: a multipart UploadFile named image from either the original or realistic
+# branch. Future output: JPEG/PNG bytes with a matching image Content-Type, ready
+# for /api/generate. Validate and preprocess in the service implementation.
+# Current output: HTTP 501 JSON; no image processing or GPU task is performed.
+@router.post("/preprocess", dependencies=Protected,
+             summary="Preprocess an image (not implemented)",
+             responses={200: {"content": {"image/png": {}, "image/jpeg": {}}},
+                        501: {"description": "Image preprocessing is not implemented"}})
+async def preprocess(image: Annotated[UploadFile, File(description="Painting or realistic image")]):
+    """Accept an image; future implementations return image bytes with an image MIME type."""
+    await image.close()
+    raise HTTPException(501, "Image preprocessing is not implemented")
+
+
+# Input: the original painting as a multipart UploadFile named image. Future
+# output: generated JPEG/PNG bytes with a matching image Content-Type. Keep the
+# model credentials on the server and adapt any asynchronous provider protocol.
+# Current output: HTTP 501 JSON; no external image-model request is made.
+@router.post("/realistic", dependencies=Protected,
+             summary="Generate a realistic image (not implemented)",
+             responses={200: {"content": {"image/png": {}, "image/jpeg": {}}},
+                        501: {"description": "Image translation is not implemented"}})
+async def realistic(image: Annotated[UploadFile, File(description="Original painting")]):
+    """Accept a painting; future implementations return realistic image bytes and an image MIME type."""
+    await image.close()
+    raise HTTPException(501, "Image translation is not implemented")
+
+
+# Accept request, image and optional model parameters; validate and enqueue, then return JobAccepted.
 @router.post("/generate", status_code=202, response_model=JobAccepted, dependencies=Protected,
              summary="Queue a real-image to Gaussian scene generation")
 async def generate(
@@ -96,6 +128,7 @@ async def generate(
     return JobAccepted(job_id=job_id)
 
 
+# Look up job_id using request's manager and return JobStatus with relative asset paths.
 @router.get("/jobs/{job_id}", response_model=JobStatus, dependencies=Protected,
             summary="Poll persistent generation state and download paths")
 async def job_status(job_id: str, request: Request):
@@ -113,6 +146,7 @@ async def job_status(job_id: str, request: Request):
                      expired=bool(row["expired"]))
 
 
+# Validate the job_id and filename from request and return the completed asset as FileResponse.
 @router.get("/assets/{job_id}/{filename}", dependencies=Protected,
             summary="Stream an allowlisted completed-job asset (HTTP Range supported)")
 async def asset(job_id: str, filename: str, request: Request):
