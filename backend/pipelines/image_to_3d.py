@@ -7,5 +7,6 @@ class ImageTo3DPipeline:
     def __init__(self, world_generator: WorldGenerator):
         self.world_generator = world_generator
 
+    # Forward the generation request and stage callback to the adapter; return its asset/result dictionary.
     def run(self, request: GenerationRequest, stage):
         return self.world_generator.generate(request, stage)

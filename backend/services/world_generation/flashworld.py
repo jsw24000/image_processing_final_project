@@ -24,6 +24,7 @@ class FlashWorldAdapter(WorldGenerator):
         self.load_memory = None
         self.generation_count = 0
 
+    # Load pinned local model weights if needed; takes no arguments and returns None.
     def load(self):
         if self.system is not None:
             return
@@ -80,6 +81,7 @@ class FlashWorldAdapter(WorldGenerator):
         self.load_memory = {"peak_allocated_bytes": torch.cuda.max_memory_allocated(),
                             "peak_reserved_bytes": torch.cuda.max_memory_reserved()}
 
+    # Generate from request, report stages through callback and return assets/metrics; official_data is optional.
     def generate(self, request: GenerationRequest, stage, official_data=None):
         import numpy as np
         import torch
@@ -206,6 +208,7 @@ class FlashWorldAdapter(WorldGenerator):
         self.generation_count += 1
         return {"assets": assets, "model": "flashworld", "metrics": metadata["timing"]}
 
+    # Export scene using T_norm in kwargs to output_dir; return the PLY and SPZ filename mapping.
     def export(self, scene, output_dir: Path, **kwargs):
         from backend.services.world_generation.ply_export import export_scene
 

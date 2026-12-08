@@ -46,6 +46,18 @@ def wait_for(client, job_id, states=("completed", "failed"), timeout=10):
     raise AssertionError("Job did not reach expected state")
 
 
+@pytest.mark.parametrize("path", ["/api/preprocess", "/api/realistic"])
+def test_image_service_placeholders_require_auth_and_report_not_implemented(tmp_path, path):
+    with TestClient(make_app(make_settings(tmp_path))) as client:
+        files = {"image": ("painting.png", image_bytes(), "image/png")}
+        assert client.post(path, files=files).status_code == 401
+        assert client.post(path, headers=HEADERS).status_code == 422
+        response = client.post(path, headers=HEADERS, files=files)
+        assert response.status_code == 501
+        assert "not implemented" in response.json()["detail"]
+        assert client.get("/openapi.json").json()["paths"][path]["post"]["security"]
+
+
 def test_http_auth_images_and_schema(tmp_path):
     with TestClient(make_app(make_settings(tmp_path))) as client:
         health = client.get("/api/health").json()

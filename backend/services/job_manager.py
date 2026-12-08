@@ -85,6 +85,7 @@ class JobManager:
             self.instance_lock.close()
             self.instance_lock = None
 
+    # Persist an input image and generation options; return its job ID or raise a capacity error.
     def submit(self, image_path: Path, prompt: str, seed: int, trajectory: str):
         with self.lock:
             if not self.thread or not self.thread.is_alive() or self.stop_event.is_set():
@@ -111,11 +112,13 @@ class JobManager:
             self.wake.set()
             return job_id
 
+    # Read a job by ID and return its database row as a dict, or None if absent.
     def get(self, job_id):
         with self.connect() as db:
             row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         return dict(row) if row else None
 
+    # Return a snapshot of model readiness, worker state and queue counts; takes no arguments.
     def health(self):
         with self.connect() as db:
             counts = dict(db.execute("SELECT status,count(*) FROM jobs GROUP BY status").fetchall())
@@ -129,12 +132,14 @@ class JobManager:
                 "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0),
                           "capacity": self.settings.queue_capacity}}
 
+    # Persist the supplied job fields and update timestamp for job_id; returns None.
     def update(self, job_id, **values):
         values["updated"] = time.time()
         with self.connect() as db:
             db.execute(f"UPDATE jobs SET {','.join(k + '=?' for k in values)} WHERE id=?",
                        [*values.values(), job_id])
 
+    # Start the configured GPU subprocess and establish its pipe; takes no arguments, returns None.
     def spawn(self):
         self.connection, child = self.context.Pipe()
         self.process = self.context.Process(target=self.worker_target, args=(child, self.settings), daemon=True)
@@ -156,6 +161,7 @@ class JobManager:
         self.process = self.connection = None
         self.model_ready = False
 
+    # Send a queued database row to the worker and persist its stages/result or failure; returns None.
     def execute(self, row):
         job_id = row["id"]
         try:
@@ -199,6 +205,7 @@ class JobManager:
         finally:
             self.worker_status = "idle"
 
+    # Mark job_id failed with an allowed error code and discard the worker; returns None.
     def fail(self, job_id, code):
         if code not in ERROR_MESSAGES:
             code = "generation_failed"
@@ -206,6 +213,7 @@ class JobManager:
         self.update(job_id, status="failed", stage=None, error=code)
         self.discard_worker()
 
+    # Supervisor loop takes no arguments and dispatches queued jobs until stopped; returns None.
     def run(self):
         last_prune = time.monotonic()
         try:

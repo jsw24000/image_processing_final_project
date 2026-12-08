@@ -19,6 +19,10 @@
 首次任务前模型尚未加载。worker busy 不妨碍健康检查和状态查询。
 健康响应不公开 GPU 型号、服务器路径或进程详情。
 
+## 图片处理占位接口
+
+`POST /api/preprocess` 和 `POST /api/realistic` 接收 `multipart/form-data` 的 `image` 文件字段，均需 `X-API-Key`。当前两个路由分别由 `preprocess()` 和 `realistic()` 提供，收到有效请求后返回 HTTP 501 和包含 `detail` 的 JSON，处理算法与生图模型调用尚未实现。未来成功响应需要返回图片二进制并设置 `image/png` 或 `image/jpeg`。详细的前端对接需求见项目的 `frontend/API.md`。
+
 ## POST /api/generate
 
 multipart/form-data：

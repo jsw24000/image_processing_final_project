@@ -9,6 +9,7 @@ from backend.pipelines.image_to_3d import ImageTo3DPipeline
 from backend.services.world_generation.base import GenerationRequest
 
 
+# Receive generation payloads over connection using settings, and send stages/results until shutdown; returns None.
 def run_worker(connection, settings):
     # Linux: do not leave a GPU model alive if the API is killed abruptly.
     parent = os.getppid()
