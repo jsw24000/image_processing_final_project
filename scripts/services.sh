@@ -24,7 +24,9 @@ case "$action" in
   stop)
     if tmux has-session -t "$session" 2>/dev/null; then
       tmux send-keys -t "$session" C-c
-      for attempt in {1..30}; do
+      # cloudflared normally drains for 30 seconds after Ctrl-C. Allow it to
+      # finish so restart does not abort after the old six-second wait.
+      for attempt in {1..200}; do
         tmux has-session -t "$session" 2>/dev/null || exit 0
         sleep 0.2
       done

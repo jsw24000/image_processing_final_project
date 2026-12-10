@@ -210,6 +210,15 @@ bash scripts/services.sh restart tunnel
 
 重启 Tunnel 后，从日志取得新地址并更新客户端的 Base URL。
 
+若日志反复出现 `Unauthorized: Tunnel not found`，说明 Cloudflare 不再认可当前
+临时 Tunnel 注册；这与 FLASHWORLD_API_KEY 无关。`start tunnel` 遇到已有会话只会
+返回 already exists，不会重新注册。此时用上述 `restart tunnel` 重建入口，取得新地址
+后更新前端 FLASHWORLD_API_BASE 并重启 Vite；后端 API 和调用密钥无需更改。
+停止脚本最多等待约 40 秒，覆盖 cloudflared 默认约 30 秒的优雅退出时间。
+若新建阶段出现 `429: Tunnelstore request failed`，Cloudflare 暂时拒绝了注册申请；
+不要高频循环 start/restart。保留本地 API，退避后再尝试，并以日志中的新注册成功事件
+和公网 /api/health 为准。新地址尚未验证前，不要把会话存在当作公网已恢复。
+
 ### 状态与日志
 
 ```bash
