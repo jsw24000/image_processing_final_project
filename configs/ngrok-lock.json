@@ -1,0 +1,8 @@
+{
+  "version": "3.39.13",
+  "platform": "linux-amd64",
+  "archive_url": "https://bin.equinox.io/a/h2cqbjsNLj7/ngrok-v3-3.39.13-linux-amd64.tar.gz",
+  "archive_sha256": "233e0647849913e6404150c1e9c5e4f31c1368aefee330958d038d7afecb8f2e",
+  "checksum_source": "https://dl.equinox.io/ngrok/ngrok-v3/stable/archive",
+  "license": "Proprietary ngrok agent; official service terms apply. Binary is not redistributed."
+}

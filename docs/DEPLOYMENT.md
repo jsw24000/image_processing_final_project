@@ -110,7 +110,89 @@ API 只绑定 127.0.0.1，单 Uvicorn worker，不使用 --reload 或 --workers 
 所有重要参数见 `.env.example` 与 `backend/core/config.py`。CORS_ORIGINS 是 JSON 数组，
 默认空数组；不建议通配 origin。上传限制、图片尺寸、队列、时限、磁盘配额均可配置。
 
-## Cloudflare Quick Tunnel
+## 服务器直接运行 ngrok
+
+此方式让 GPU 主机上的 ngrok 客户端直接转发本机 API，前端仍由协作者各自运行。
+API 继续只监听 `127.0.0.1:8000`，无需开放校园网入站端口，也不需要笔记本 SSH 中转。
+服务器必须能向 ngrok 建立出站 TLS 连接；连接成功前不能把安装完成称为公网服务已就绪。
+
+以下均在 **GPU 主机终端** 执行，不是在 Windows 本地 PowerShell 执行：
+
+```bash
+cd /home/3dsm/Desktop/JSWprobe/image_processing_final_project
+source scripts/runtime_env.sh
+python scripts/manage_ngrok.py install
+python scripts/manage_ngrok.py diagnose
+python scripts/manage_ngrok.py configure
+```
+
+安装器使用 `configs/ngrok-lock.json` 固定的 Linux x86-64 版本和官方归档 SHA256，
+校验压缩包后仅提取 `ngrok` 普通文件到数据盘 `bin/`，无需 sudo 或修改系统环境。
+ngrok 客户端是独立许可的软件；本仓库仅保存下载锁定信息，不分发其二进制。
+
+`configure` 在交互终端隐藏输入 Authtoken，保存到
+`$FLASHWORLD_DATA_ROOT/config/ngrok.yml`，权限为 600；已有配置默认拒绝覆盖，
+确需更换时使用 `configure --replace` 并保留原有代理选择参数。
+令牌不应写进命令行、聊天、截图或 Git。不要把它与后端 `FLASHWORLD_API_KEY` 混淆。
+上面的命令选择直连。若主机需要现有 HTTP(S) 代理，诊断和配置命令增加
+`--use-env-proxy`；它只修改本项目 ngrok 配置，不修改系统代理。
+**ngrok 的 HTTP(S) 代理连接功能要求 Pay-as-you-go 套餐**，免费账号会返回
+`ERR_NGROK_9009`。账号充值余额不等于开通这一功能，套餐变更和付款由用户自行操作。
+本机 2026-12-11 实测代理连接受到该限制；直连曾发布入口但心跳断开，尚不稳定。
+本机已保留用户原令牌及私密代理配置，当前停止 ngrok，待用户升级后继续验证：
+
+```bash
+bash scripts/services.sh start ngrok
+bash scripts/services.sh logs ngrok
+```
+
+无需再次粘贴令牌。其他机器首次配置、或确需更换配置时，才使用以下命令：
+
+```bash
+python scripts/manage_ngrok.py configure --use-env-proxy
+# 已有配置确需替换时，额外传入 --replace
+```
+
+无令牌的 `diagnose` 可分别测试两条路径。3.39.13 的代理诊断在本机出现过
+`invalid IP-literal`，因此诊断结果须结合真实客户端日志和公网 HTTP 检查判断。
+不会关闭 TLS 或证书撤销校验。诊断报告只保存到数据盘私密日志目录。
+
+配置默认关闭 ngrok 本地管理页面、请求体检查数据库、远程管理和自动更新。
+启动前会检查本地 API 健康和无 Key 的状态/资产访问必须返回 401。
+
+```bash
+bash scripts/services.sh start api
+bash scripts/services.sh start ngrok
+bash scripts/services.sh logs ngrok
+```
+
+从日志中的成功连接/启动入口记录取得实际 HTTPS 地址。`start` 返回或 tmux 会话存在
+都不能证明公网已可用；还需验证公网 `/api/health`、无 Key 401，以及已完成任务的
+状态、元数据和 SPZ 分段下载。验证可复用已有资产，不需要重复付费生成。
+日志含当前公网地址，保持私密。`logs` 按 Ctrl-C 只结束查看，不会停止服务。
+
+```bash
+bash scripts/services.sh status ngrok
+bash scripts/services.sh stop ngrok
+bash scripts/services.sh restart ngrok
+```
+
+这些命令只管理 `painting-world-ngrok` 会话，不重启 API 或终止其 GPU 任务。
+若同一账号/域名仍被笔记本客户端占用，先按 ngrok 的实际错误码处理连接限制，
+不要同时争用同一入口。服务器入口验证成功后即可结束笔记本 SSH 转发。
+主机重启后需重新启动，当前不配置系统服务或开机自启。
+
+协作者在各自的前端 `.env.local` 更新 `FLASHWORLD_API_BASE` 为实际入口地址，
+保留原来的后端 Key，并重启 Vite。前端 `/api` 代理继续发送
+`ngrok-skip-browser-warning: 1`，保留 `X-API-Key` 注入，浏览器通过同源代理访问。
+免费流量额度、提示页和客户端网络问题不会因为迁移到 GPU 主机而自动消失。
+
+官方资料：[Linux 安装](https://ngrok.com/download/linux)、
+[连接诊断](https://ngrok.com/docs/gateway/agent/connectivity)、
+[配置](https://ngrok.com/docs/gateway/agent/config/v3)、
+[代理套餐限制](https://ngrok.com/docs/errors/err_ngrok_9009)。
+
+## Cloudflare Quick Tunnel（原有可选方式）
 
 先通过本地真实 HTTP 测试，确认认证/上传/队列限制，再开放公网。
 无需账户、域名、sudo 或防火墙入站规则。安装到数据盘用户目录：
@@ -243,7 +325,8 @@ bash scripts/services.sh logs tunnel
 两个 console 文件分别是 `api-console.log` 和 `tunnel-console.log`。
 Tunnel 日志含本机当前临时公网地址，勿提交到公开仓库。
 
-仅管理 `painting-world-api` 和 `painting-world-tunnel` tmux session；不操作其他会话。
+仅管理 `painting-world-api`、`painting-world-tunnel` 和 `painting-world-ngrok` tmux session；
+不操作其他会话。ngrok 的操作方式见前面的专门章节。
 如需进入会话，可用 `tmux attach -t painting-world-api` 或
 `tmux attach -t painting-world-tunnel`；按 Ctrl-b 后松开，再按 d 可分离并保持服务运行。
 进入服务会话后按 Ctrl-C 会停止该服务；日常关闭请使用上述 stop 命令。

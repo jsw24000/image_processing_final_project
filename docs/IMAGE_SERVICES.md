@@ -75,7 +75,9 @@ Base URL 不带 /api 或 /docs；变量名是 FLASHWORLD_API_BASE。运行 `npm 
 `npm run dev`，打开本机 Vite 地址（通常 127.0.0.1:5173）。Node 开发代理注入
 X-API-Key，浏览器不保存供应商密钥或长期后端密钥，无需开放 GPU 服务 CORS。
 代理只在 dev 服务中生效，生产 dist 仍需可信应用代理，禁止把 Key 打进公开 JS。
-代理需要允许较长请求等待（例如 600 秒），不要自动重试付费 POST。
+代理等待时间应大于服务器写实化总超时；本机当前为 600 秒，可让代理等待 660 秒。
+不要自动重试付费 POST。服务器直接运行 ngrok 的安装、令牌配置与启停见
+[DEPLOYMENT.md](DEPLOYMENT.md#服务器直接运行-ngrok)，所有协作者仍使用同一个实际公网入口。
 
 前端 Spark 查看器目前固定初始相机，后续应读取 metadata.json 的
 camera.generation_input_c2w_exported 和 generation_input_intrinsics_pixels。

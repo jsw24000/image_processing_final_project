@@ -6,7 +6,8 @@ service="${2:-api}"
 case "$service" in
   api) script=start_api.sh ;;
   tunnel) script=start_tunnel.sh ;;
-  *) echo 'service must be api or tunnel' >&2; exit 2 ;;
+  ngrok) script=start_ngrok.sh ;;
+  *) echo 'service must be api, tunnel or ngrok' >&2; exit 2 ;;
 esac
 session="painting-world-$service"
 log="$FLASHWORLD_DATA_ROOT/logs/$service-console.log"
@@ -40,5 +41,5 @@ case "$action" in
     ;;
   status) tmux has-session -t "$session" 2>/dev/null && echo running || echo stopped ;;
   logs) tail -n 60 -f "$log" ;;
-  *) echo 'usage: scripts/services.sh start|stop|restart|status|logs api|tunnel' >&2; exit 2 ;;
+  *) echo 'usage: scripts/services.sh start|stop|restart|status|logs api|tunnel|ngrok' >&2; exit 2 ;;
 esac

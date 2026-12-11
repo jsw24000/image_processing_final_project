@@ -76,7 +76,11 @@ Create `.env` from `.env.example` and set a random API key (32+ characters), wit
 mode 600, before serving. Never print the key in logs or commit it. Client test
 reads `FLASHWORLD_API_KEY` or `--key-file`. `/api/health` is public; generate/status/
 assets require `X-API-Key`. `/docs` and `/openapi.json` are available publicly.
-Use `services.sh stop|restart|status|logs api|tunnel` for owned sessions only.
+Use `services.sh stop|restart|status|logs api|tunnel|ngrok` for owned sessions only.
+Server-side ngrok uses `scripts/manage_ngrok.py install|configure|diagnose` and a private
+data-root `config/ngrok.yml`; configure tokens with hidden terminal input, never chat or argv.
+Its optional proxy is process-local, and its management UI/request inspection are disabled.
+Keep the API loopback-only. A downloaded agent or a tmux session is not a verified public endpoint.
 
 ## GPU/process rules
 
