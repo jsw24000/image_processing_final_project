@@ -54,11 +54,16 @@ multipart/form-data：
 | image | 文件，必填 | 真实 JPEG/PNG 内容，MIME image/jpeg 或 image/png；≤10MiB，最短边≥64，≤24M 像素；不接受动画 |
 | prompt | string | 空字符串；≤2000 字符，描述实际风景 |
 | seed | integer | 42，范围 0…4294967295 |
-| trajectory | enum | landscape / lateral / forward / orbit，默认 landscape |
+| trajectory | enum | landscape / lateral / forward / orbit；省略时使用模型的服务端默认值，新配置默认为 landscape |
 
 输入会应用 EXIF 方向、移除元数据并转 RGB PNG；原始上传字节另存于私有任务目录。
 FlashWorld 再中心裁剪/缩放至 704×480；Lyra 默认等比缩放并边缘填充至 704×480，
-保留完整构图，默认生成 161 帧。模型和帧数由服务端配置，不能在上传时指定。
+保留完整构图，新配置默认生成 161 帧。本机在 2026-12-12 已验证并选择 321 帧、
+90° 环绕的较低点数科研试用配置；具体设置以任务 metadata 为准。
+模型和帧数由服务端配置，不能在上传时指定。
+Lyra 另有受限的服务端探索角度、重建视图数与 GS 下采样参数，实际设置记录在每个
+任务的 metadata.parameters；不可从前端传任意上游参数。显式 trajectory 始终优先，
+省略时 Lyra 使用 LYRA2_DEFAULT_TRAJECTORY，FlashWorld 仍使用 landscape。
 输入应已完成写实化，不执行山水画转照片。
 
 成功立即返回 202：`{"job_id":"32位小写十六进制ID","status":"queued"}`。
@@ -98,7 +103,8 @@ Lyra 的 preview 和视图 PNG 来自最终 Gaussian 场景渲染。DMD 观测�
 `camera.generation_input_c2w_exported` 在 Lyra 中表示导出 GS 的首个重建参考相机
 （OpenGL C2W），不是 DMD 条件相机；来源另有明确标记，生成到重建的未知变换为 null。
 Lyra 按任务启动独立环境并释放 CUDA，空闲时 `model_ready=false` 正常；HTTP health
-及队列仍可用。161 帧任务目前约 6 分钟，客户端应持续轮询而非重复提交。
+及队列仍可用。既有 161 帧任务约 6 分钟，本机 321 帧减点测试约 7 分钟；排队另计。
+客户端应持续轮询并恢复临时查询断线，不能因此重复提交。
 
 failed 的 error 包含 code/message，不含 traceback/内部路径；错误码包括
 out_of_memory、generation_failed、timeout、worker_exited、interrupted。

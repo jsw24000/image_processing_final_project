@@ -23,8 +23,8 @@ def build_trajectory(preset: str, frames: int, depth_scale: float, intrinsics: n
         raise ValueError("A finite positive nominal scene depth is required")
     if preset not in {"landscape", "lateral", "forward", "orbit"}:
         raise ValueError("Unknown bounded trajectory preset")
-    if orbit_degrees not in {15, 30}:
-        raise ValueError("Use a bounded 15 or 30 degree evaluation orbit")
+    if orbit_degrees not in {15, 30, 60, 90, 180}:
+        raise ValueError("Use a bounded 15, 30, 60, 90 or 180 degree evaluation orbit")
     t = np.linspace(0, 1, frames, dtype=np.float64)
     progress = t * t * (3 - 2 * t)
     x, z, yaw = np.zeros(frames), np.zeros(frames), np.zeros(frames)
@@ -89,7 +89,7 @@ def main():
     parser.add_argument("--frames", type=int, default=81)
     parser.add_argument("--api-job-root", type=Path)
     parser.add_argument("--resolution", choices=["480,832", "480,704"], default="480,832")
-    parser.add_argument("--orbit-degrees", type=int, choices=[15, 30], default=15)
+    parser.add_argument("--orbit-degrees", type=int, choices=[15, 30, 60, 90, 180], default=15)
     depth = parser.add_mutually_exclusive_group(required=True)
     depth.add_argument("--depth-scale", type=float,
                        help="Manually chosen nominal depth, not a metric measurement")

@@ -53,6 +53,32 @@ def test_model_factory_and_configuration(tmp_path, monkeypatch):
     assert make_settings(tmp_path).lyra_frames == 81
 
 
+def test_wide_light_parameters_and_default_trajectory(tmp_path, monkeypatch):
+    for key, value in {"LYRA2_FRAMES": "321", "LYRA2_ORBIT_DEGREES": "90",
+                       "LYRA2_GS_DOWN_RATIO": "4", "LYRA2_DA3_MAX_FRAMES": "64",
+                       "LYRA2_DEFAULT_TRAJECTORY": "orbit"}.items():
+        monkeypatch.setenv(key, value)
+    settings = make_settings(tmp_path, world_generation_model="lyra2_dmd")
+    assert (settings.lyra_frames, settings.lyra_orbit_degrees,
+            settings.lyra_gs_down_ratio, settings.lyra_da3_max_frames) == (321, 90, 4, 64)
+    with TestClient(make_app(settings)) as client:
+        job = submit(client).json()["job_id"]
+        row = client.app.state.manager.get(job)
+        assert json.loads(row["request"])["trajectory"] == "orbit"
+        explicit = client.post("/api/generate", headers=HEADERS,
+                               files={"image": ("photo.png", image_bytes(), "image/png")},
+                               data={"trajectory": "lateral"}).json()["job_id"]
+        assert json.loads(client.app.state.manager.get(explicit)["request"])["trajectory"] == "lateral"
+    settings.world_generation_model = "flashworld"
+    with TestClient(make_app(settings)) as client:
+        job = submit(client).json()["job_id"]
+        assert json.loads(client.app.state.manager.get(job)["request"])["trajectory"] == "landscape"
+    for field, value in (("lyra_frames", 322), ("lyra_orbit_degrees", 360),
+                         ("lyra_gs_down_ratio", 8), ("lyra_da3_max_frames", 1024)):
+        with pytest.raises(ValidationError):
+            make_settings(tmp_path, **{field: value})
+
+
 def test_model_snapshot_old_jobs_and_original_bytes(tmp_path):
     settings = make_settings(tmp_path, world_generation_model="lyra2_dmd")
     with TestClient(make_app(settings)) as client:
@@ -154,7 +180,8 @@ def test_api_paths_and_isolated_interpreter_guard(tmp_path):
 
 
 def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
-    settings = make_settings(tmp_path)
+    settings = make_settings(tmp_path, lyra_frames=321, lyra_orbit_degrees=90,
+                             lyra_gs_down_ratio=4, lyra_da3_max_frames=64)
     job = settings.jobs_dir / ("b" * 32)
     job.mkdir(parents=True)
     (job / "lyra-result.json").write_text(json.dumps({"model": "lyra2_dmd", "assets": {}, "metrics": {}}))
@@ -180,5 +207,6 @@ def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
     assert options["env"]["LYRA2_CPU_CORES"] == "1"
     assert "start_new_session" not in options
     spec = json.loads((job / "lyra-request.json").read_text())
-    assert spec["seed"] == 123 and spec["trajectory"] == "orbit" and spec["frames"] == 161
+    assert spec["seed"] == 123 and spec["trajectory"] == "orbit" and spec["frames"] == 321
+    assert (spec["orbit_degrees"], spec["gs_down_ratio"], spec["da3_max_frames"]) == (90, 4, 64)
     assert (job / "lyra-request.json").stat().st_mode & 0o777 == 0o600

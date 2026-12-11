@@ -152,6 +152,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--stage", choices=["all", "video", "reconstruction"], default="all")
     parser.add_argument("--frames", type=int, default=81)
+    parser.add_argument("--gs-down-ratio", type=int, choices=[2, 4], default=2)
+    parser.add_argument("--da3-max-frames", type=int, choices=[32, 64, 128], default=128)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--timeout", type=float, default=1800)
     parser.add_argument("--offload", action="store_true")
@@ -248,6 +250,8 @@ def main():
                 "source_revision": json.loads((PROJECT_ROOT / "configs/lyra2-model-lock.json").read_text())["source"]["revision"],
                 "frames": args.frames, "seed": args.seed, "offload": args.offload, "pose_scale": pose_scale,
                 "resolution_hw": resolution_hw,
+                "reconstruction_parameters": {"gs_down_ratio": args.gs_down_ratio,
+                                              "da3_max_frames": args.da3_max_frames},
                 "official_example": args.official_example, "stages": {}}
     if args.stage == "reconstruction":
         metadata["reconstruction_resumed"] = True
@@ -289,7 +293,9 @@ def main():
             command = [sys.executable, str(PROJECT_ROOT / "scripts/lyra2_stage.py"),
                        "--stage", "reconstruction", "--metrics", str(output / "reconstruction_metrics.json"),
                        "--input_video_path", str(video), "--output_dir", str(reconstruction),
-                       "--da3_model_path_custom", str(work / "checkpoints/recon/model.pt")]
+                       "--da3_model_path_custom", str(work / "checkpoints/recon/model.pt"),
+                       "--gs_down_ratio", str(args.gs_down_ratio),
+                       "--da3_max_frames", str(args.da3_max_frames)]
             metadata["stages"]["reconstruction"] = run_stage(
                 command, work, output / "reconstruction.log", args.timeout,
                 isolated_group=args.api_job_root is None)

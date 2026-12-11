@@ -30,8 +30,13 @@ class Settings(BaseSettings):
     lyra_environment: Path | None = Field(default=None, validation_alias="LYRA2_ENV")
     lyra_source: Path = Field(default=Path(__file__).resolve().parents[2] / "third_party/lyra/Lyra-2",
                               validation_alias="LYRA2_SOURCE")
-    lyra_frames: Literal[81, 161] = Field(default=161, validation_alias="LYRA2_FRAMES")
+    lyra_frames: Literal[81, 161, 321] = Field(default=161, validation_alias="LYRA2_FRAMES")
     lyra_resolution: Literal["480,704", "480,832"] = Field(default="480,704", validation_alias="LYRA2_RESOLUTION")
+    lyra_orbit_degrees: Literal[15, 30, 60, 90, 180] = Field(default=30, validation_alias="LYRA2_ORBIT_DEGREES")
+    lyra_gs_down_ratio: Literal[2, 4] = Field(default=2, validation_alias="LYRA2_GS_DOWN_RATIO")
+    lyra_da3_max_frames: Literal[32, 64, 128] = Field(default=128, validation_alias="LYRA2_DA3_MAX_FRAMES")
+    lyra_default_trajectory: Literal["landscape", "orbit"] = Field(
+        default="landscape", validation_alias="LYRA2_DEFAULT_TRAJECTORY")
     image_api_base_url: str = Field(default="", validation_alias="IMAGE_API_BASE_URL")
     image_api_key: SecretStr = Field(default="", validation_alias="IMAGE_API_KEY")
     image_model: str = Field(default="", validation_alias="IMAGE_MODEL")
@@ -48,11 +53,11 @@ class Settings(BaseSettings):
     def optional_absolute_path(cls, value: Path | None) -> Path | None:
         return value.expanduser().resolve() if value is not None else None
 
-    @field_validator("lyra_frames", mode="before")
+    @field_validator("lyra_frames", "lyra_orbit_degrees", "lyra_gs_down_ratio", "lyra_da3_max_frames", mode="before")
     @classmethod
     def frame_count_from_environment(cls, value):
         # Settings reads environment values as strings, including numeric Literals.
-        return int(value) if isinstance(value, str) and value in {"81", "161"} else value
+        return int(value) if isinstance(value, str) and value.isdecimal() else value
 
     @field_validator("api_key")
     @classmethod

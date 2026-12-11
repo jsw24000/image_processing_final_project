@@ -52,10 +52,13 @@ def main():
                                   "--depth-report", str(job / "lyra-depth/depth.json"),
                                   "--output", str(job / "lyra-inputs"),
                                   "--trajectory", spec["trajectory"], "--frames", str(spec["frames"]),
-                                  "--orbit-degrees", "30", "--prompt", effective_prompt, *common])
+                                  "--orbit-degrees", str(spec.get("orbit_degrees", 30)),
+                                  "--prompt", effective_prompt, *common])
     stage("loading_model")
     run("run_lyra2.py", ["--inputs", str(job / "lyra-inputs"), "--frames", str(spec["frames"]),
-                         "--seed", str(spec["seed"]), "--output", str(job / "lyra"), *common])
+                         "--seed", str(spec["seed"]), "--output", str(job / "lyra"),
+                         "--gs-down-ratio", str(spec.get("gs_down_ratio", 2)),
+                         "--da3-max-frames", str(spec.get("da3_max_frames", 128)), *common])
     evaluation = json.loads((job / "lyra/evaluation.json").read_text())
     if not evaluation["pipeline_completed"]:
         raise RuntimeError("Real DMD-to-GS pipeline did not complete")
@@ -108,7 +111,8 @@ def main():
                 "model_reused": False, "cpu_resources": resources,
                 "parameters": {"resolution": [spec["frames"], *evaluation["resolution_hw"]],
                                "denoising_steps": 4, "dmd": True, "pose_scale": 1.,
-                               "orbit_degrees": 30 if spec["trajectory"] == "orbit" else None},
+                               "orbit_degrees": spec.get("orbit_degrees", 30) if spec["trajectory"] == "orbit" else None,
+                               **evaluation["reconstruction_parameters"]},
                 "timing": timing, "memory": evaluation["stages"], "scene": evaluation["scene"],
                 "weights": json.loads((PROJECT_ROOT / "configs/lyra2-model-lock.json").read_text()),
                 "software": video_metrics["runtime"]["software"],

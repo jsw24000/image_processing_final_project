@@ -12,6 +12,12 @@ Lyra 2.0 DMD 已完成独立部署、真实 81/161 帧评测和真实 HTTP 全�
 保留 FlashWorld 回退。新部署的配置默认仍为 `flashworld`。完整结果见
 [迁移任务](docs/LYRA2_MIGRATION.md)与 [Lyra 验证报告](docs/LYRA2_VALIDATION_REPORT.md)。
 
+2026-12-12 按“覆盖范围和网页交互优先”的要求，新增并实测轻量大角度配置：
+321 帧、90° 环绕、64 个重建视图、GS 下采样倍率 4，得到约 119 万 GS / 19.6 MB SPZ。
+本机新任务使用该试用默认值，旧资产保留。画面细节更软，路径外仍可能缺失，不代表
+完整 360° 重建；笔记本 FPS 需本地验证。前端交接见
+[给笔记本 Codex 的 prompt](docs/FRONTEND_CODEX_PROMPT.md)。
+
 ```text
 Stage 1（后续协作）                  本仓库 Stage 2
 传统山水画 → 写实风景图 ──────> authenticated FastAPI → persistent queue

@@ -46,7 +46,10 @@ class Lyra2Adapter(WorldGenerator):
         spec.write_text(json.dumps({"image": str(request.image_path), "seed": request.seed,
                                    "prompt": request.prompt, "trajectory": request.trajectory,
                                    "frames": self.settings.lyra_frames,
-                                   "resolution": self.settings.lyra_resolution}) + "\n")
+                                   "resolution": self.settings.lyra_resolution,
+                                   "orbit_degrees": self.settings.lyra_orbit_degrees,
+                                   "gs_down_ratio": self.settings.lyra_gs_down_ratio,
+                                   "da3_max_frames": self.settings.lyra_da3_max_frames}) + "\n")
         spec.chmod(0o600)
         progress = job / "lyra-progress.json"
         environment = {**os.environ, "LYRA2_STORAGE_ROOT": str(self.storage),

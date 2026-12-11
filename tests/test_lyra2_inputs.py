@@ -5,6 +5,21 @@ from PIL import Image
 from scripts.prepare_lyra2_inputs import build_trajectory, prepare_image
 
 
+@pytest.mark.parametrize("degrees", [60, 90, 180])
+def test_wide_orbit_keeps_first_pose_and_continuous_look_at_center(degrees):
+    depth = 2.
+    w2c, k = build_trajectory("orbit", 321, depth, np.eye(3), orbit_degrees=degrees)
+    c2w = np.linalg.inv(w2c)
+    np.testing.assert_allclose(w2c[0], np.eye(4), atol=1e-6)
+    target = np.array([0., 0., depth])
+    forward = c2w[:, :3, 2]
+    expected = target - c2w[:, :3, 3]
+    expected /= np.linalg.norm(expected, axis=1, keepdims=True)
+    np.testing.assert_allclose(forward, expected, atol=1e-6)
+    assert np.max(np.linalg.norm(np.diff(c2w[:, :3, 3], axis=0), axis=1)) < .04
+    assert w2c.shape == (321, 4, 4) and k.shape == (321, 3, 3)
+
+
 def test_larger_bounded_orbit_has_real_translation_and_keeps_scene_center():
     w2c, _ = build_trajectory("orbit", 161, 4., np.eye(3), orbit_degrees=30)
     c2w = np.linalg.inv(w2c)
@@ -14,7 +29,7 @@ def test_larger_bounded_orbit_has_real_translation_and_keeps_scene_center():
     np.testing.assert_allclose(rays, c2w[:, :3, 2], atol=1e-6)
     assert c2w[-1, 0, 3] == pytest.approx(2.)
     with pytest.raises(ValueError):
-        build_trajectory("orbit", 161, 4., np.eye(3), orbit_degrees=90)
+        build_trajectory("orbit", 161, 4., np.eye(3), orbit_degrees=360)
 
 
 @pytest.mark.parametrize("preset", ["landscape", "lateral", "forward", "orbit"])
