@@ -1,5 +1,112 @@
 # 部署与运维
 
+## Lyra 2.0 独立实验（评估后保留 FlashWorld）
+
+以 [迁移任务](LYRA2_MIGRATION.md)及 [Lyra 验证报告](LYRA2_VALIDATION_REPORT.md)为准。
+本机真实 81/161 帧完整链路已通过，但自由视角收益不足，未触发后端迁移。下面是
+独立研究工具，不提供生产模型切换开关。安装完成本身不能作为真实生成成功证据。
+FlashWorld 的环境、数据库、公网入口和 Stage 1 不随此流程切换。
+
+大文件通道通过私密 `LYRA2_DOWNLOAD_PROXY` 环境变量设置，值由实际网络环境提供，
+不写入公开文档。它只影响当前进程，并同时覆盖大小写代理变量。先实查数据盘与 GPU。
+
+本机近期容易死机，后续 Lyra 模型、导出与渲染入口默认只绑定 1 个逻辑 CPU，
+库线程为 1，进程 nice=10，子进程继承；不修改其他进程或系统配置。不要并行运行
+CPU 深度模型或压力测试。已完成的早期耗时没有该限制，不能混作同配置性能。
+
+```bash
+bash scripts/setup_lyra2.sh base
+bash scripts/setup_lyra2.sh runtime
+bash scripts/setup_lyra2.sh extensions
+# 可选下载加速器，独立工具环境；不改变模型依赖。
+bash scripts/setup_lyra2_download_tools.sh
+source scripts/lyra2_env.sh
+python scripts/download_lyra2_models.py
+python scripts/download_lyra2_models.py --lock configs/lyra2-aux-model-lock.json
+python scripts/download_lyra2_models.py --lock configs/lyra2-torchhub-lock.json
+python scripts/check_lyra2_cuda.py --output "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/cuda.json"
+```
+
+锁文件若只更新了许可或说明，完整文件可用 `--verify-only` 重新校验并生成对应 manifest，
+不必重复下载。该选项仍读取真实文件并核对大小和 SHA256。
+
+组件检查和权重校验全部通过后，再确认队列为空、协调停止本项目 Worker，并执行
+本地官方示例。81 帧完整链路已在本机运行通过；输出目录必须尚不存在：
+
+```bash
+python scripts/run_lyra2.py --official-example 1 --frames 81 \
+  --output "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/official-example-1-81-new"
+```
+
+评测入口顺序执行视频和重建，后者重新读取 PLY 渲染 GS 视频，再转为标准 SPZ v3。
+它拒绝已有 GPU compute 进程，超时仅回收自己创建的进程组，不管理 API/tunnel。
+两阶段日志、组件耗时、Torch 峰值、采样 NVML/CPU 峰值及输入校验存于实验目录。
+`--stage reconstruction` 只能复用同一记录输入/seed/frame 的已完成 DMD 视频；
+不得把原始 DMD 视频当成最终 GS 的渲染能力证据。
+
+项目输入可以通过 `estimate_lyra2_depth.py --device cuda --image ... --output ...`
+得到真实深度记录，再交给 `prepare_lyra2_inputs.py --depth-report ... --image ...
+--trajectory landscape --output ...`。目录均须在数据盘 `assets/lyra2_validation` 下。
+GPU 深度检查也需先协调空闲的原服务；`lyra2_evaluate.sh --estimate-depth ...` 与普通
+评测共用队列/所有权检查及退出恢复。长任务建议在本项目独立 tmux 会话执行，实际
+进度仍以进程、阶段日志和 evaluation.json 为准，不能只看会话名。
+
+本组山水更接近 704×480；深度估计和输入准备均指定 `--resolution 480,704`，同一
+源图及预处理必须匹配。需要复现已准备的单核 161 帧轨迹时，可在项目根目录执行：
+
+```bash
+source scripts/runtime_env.sh
+tmux new-session -d -s painting-world-lyra2-eval -c "$PROJECT_ROOT" \
+  bash scripts/lyra2_evaluate.sh \
+  --inputs "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/prepared/realistic-orbit30-704-161" \
+  --frames 161 \
+  --output "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/orbit30-704-161-new"
+```
+
+它要求原 API 已启动且空闲，核对所属会话和 GPU 进程后才暂停 API；视频、重建和
+标准导出顺序执行，退出恢复原 API，不修改 ngrok。输出目录必须是新目录；不要为
+确认日志或前端读取问题重复生成。查看日志和主动中止仅限这个明确创建的会话：
+
+```bash
+tail -f "$FLASHWORLD_DATA_ROOT/logs/lyra2-evaluation-console.log"
+# 只结束上面日志查看：Ctrl-C；不会终止模型。
+# 确认该会话属于本任务后，正常中断实验：
+tmux send-keys -t painting-world-lyra2-eval C-c
+```
+
+本轮没有将 Lyra 接入 API，FlashWorld 无需改模型配置即可继续服务。若机器重启或
+实验异常退出，恢复方式如下；必须看到本地健康成功，再启动原 ngrok，避免启动竞态：
+
+```bash
+source scripts/runtime_env.sh
+bash scripts/services.sh start api
+curl --noproxy '*' --fail http://127.0.0.1:8000/api/health
+# 上一步成功后执行：
+bash scripts/services.sh start ngrok
+```
+
+实际本机安装与运行已经验证，未在本轮再次删除重建整个 prefix 或在外部新机器完成
+一键安装验收。依赖快照、固定来源构建及详细限制见验证报告。
+`--depth-scale` 表示手工名义尺度，不能宣称为模型估计或米制测量。
+`render_lyra2_comparison.py` 已实际读取并渲染官方及三种写实场景，按各自渲染深度生成
+匹配幅度的自由视角。导出会为 SPZ v3 的位置范围统一缩放场景及全部相机平移，
+同时调整 Gaussian log-scale，保留 SH、opacity 与旋转。官方原始资产仍在
+`reconstruction/`；导出的 `scene.ply`、`scene.spz` 必须使用同目录 `scene_cameras.npz`，
+不能混用原始重建相机。已知变换见 `coordinate_system.json`，米制尺度仍为 null。
+
+```bash
+python scripts/render_lyra2_comparison.py --scene-dir /path/to/evaluation-case \
+  --lyra-cameras /path/to/evaluation-case/scene_cameras.npz --width 832 --height 480 \
+  --output "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/native-render"
+```
+
+两模型对照可显式增加 `--horizontal-fov 70`，保存实际渲染相机。原生视角也核对参考
+GS 视频；PLY/SPZ 的一致性不能证明重建几何正确。`compose_lyra2_evidence.py` 从真实
+输出组成标注图，不运行模型。工具的完成状态与质量结论见验证报告。
+
+这是独立评测工具，不是生产 Lyra Adapter。质量门槛未通过，本轮不接入兼容 API。
+实验结束按原有服务脚本恢复 FlashWorld；没有修改服务默认模型的命令。
+
 ## 已检测主机
 
 Ubuntu 22.04.5，RTX PRO 6000 Blackwell Workstation Edition（97887MiB，sm_120），

@@ -6,6 +6,10 @@
 已在 RTX PRO 6000 Blackwell 完成官方示例、自然风景、本地/公网真实 HTTP 测试、
 重启恢复和单 Worker 队列复用。实测数值与几何限制见 [验证报告](docs/VALIDATION_REPORT.md)。
 
+Lyra 2.0 DMD 已完成独立部署和真实 81/161 帧评测。这组山水的自由视角收益不足，
+本轮保留 FlashWorld 默认后端，Lyra 作为本地研究工具。完整结果见
+[迁移任务](docs/LYRA2_MIGRATION.md)与 [Lyra 验证报告](docs/LYRA2_VALIDATION_REPORT.md)。
+
 ```text
 Stage 1（后续协作）                  本仓库 Stage 2
 传统山水画 → 写实风景图 ──────> authenticated FastAPI → persistent queue

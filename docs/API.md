@@ -1,5 +1,9 @@
 # API 调用约定
 
+Lyra 独立完整推理已通过，但项目自由视角收益未满足替换门槛，当前 API 继续使用
+FlashWorld；没有新增模型选择配置或改变接口。[Lyra 验证报告](LYRA2_VALIDATION_REPORT.md)
+记录了未进入后端迁移及未执行 Lyra HTTP E2E 的原因。
+
 本地 Base URL：`http://127.0.0.1:8000`。公网 Base URL 由当前 Quick Tunnel 输出，
 只在私下会话交付，不能硬编码或提交仓库。所有路径相对于同一个 origin。
 

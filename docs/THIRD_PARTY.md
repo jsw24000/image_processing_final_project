@@ -1,5 +1,32 @@
 # 第三方来源与许可
 
+## Lyra 2.0 实验部署
+
+Lyra 目前仅处于本地部署验证阶段，没有接入稳定公网服务。源码、权重及扩展分别锁在
+`configs/lyra2-model-lock.json`、`lyra2-aux-model-lock.json` 和
+`lyra2-extensions-lock.json`，不能将下列组件统一按源码 Apache-2.0 处理：
+
+| 组件 | 来源 | 许可 / 核对依据 |
+|---|---|---|
+| Lyra 2.0 源码 | [官方仓库](https://github.com/nv-tlabs/lyra) | Apache-2.0 |
+| Lyra 权重及 DMD LoRA | [模型卡](https://huggingface.co/nvidia/Lyra-2.0) | NVIDIA Internal Scientific Research and Development Model License |
+| DA3 nested 权重 | [模型卡](https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE-1.1) | CC-BY-NC-4.0 |
+| MoGe 源码 / 所选模型 | [源码](https://github.com/microsoft/MoGe)、[模型](https://huggingface.co/Ruicheng/moge-vitl) | 代码 MIT；HF 模型元数据标 MIT，而当前上游声明权重 CC-BY-NC-SA-4.0，需区分核实；此次仅内部非商业研究 |
+| UniDepth V2 | [模型](https://huggingface.co/lpiccinelli/unidepth-v2-vitl14) | vendored 实现声明 CC-BY-NC-4.0；HF 元数据未给独立 license 字段 |
+| UMT5 tokenizer | [模型卡](https://huggingface.co/google/umt5-xxl) | Apache-2.0；只下载 tokenizer，文本编码权重来自 Lyra checkpoints |
+| CLIP 的 XLM-R tokenizer | [官方模型卡](https://huggingface.co/FacebookAI/xlm-roberta-large) | MIT；只下载 tokenizer/config，按官方代码旧名称缓存，revision 固定 |
+| ViPE | [源码](https://github.com/nv-tlabs/vipe) | 主代码 Apache-2.0，嵌入组件分别见其 THIRD_PARTY_LICENSES.md |
+| GeoCalib | [源码/权重](https://github.com/cvg/GeoCalib) | 代码 Apache-2.0，权重另为 CC-BY-4.0 |
+| DROID-SLAM | [官方源码及下载链接](https://github.com/princeton-vl/DROID-SLAM) | 项目代码 BSD-3-Clause；未将其自动宣称为单独确认的权重许可 |
+| FlashAttention / Transformer Engine / Eigen | 官方发行包，见扩展锁 | BSD-3-Clause / Apache-2.0 / MPL-2.0 |
+
+[NVIDIA 许可](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-internal-scientific-research-and-development-model-license/)
+授权限定在内部科研、非生产环境，并对部署、分发及公开展示另有限制。此次仅进行本地
+研究测试；团队远程或公网调用权限没有确认前，不将 Lyra 挂到现有 ngrok/Cloudflare。
+原版权及各组件许可保留在忽略的官方 checkout / 数据盘下载中，不向项目提交权重。
+
+## 已有 FlashWorld 系统
+
 | 组件 | 固定版本 / 来源 | 许可 |
 |---|---|---|
 | FlashWorld 源码 | [官方仓库](https://github.com/imlixinyang/FlashWorld), `424db4487de308a39e5137afbe85e7568a96193f` | Apache-2.0，原 LICENSE 保留在独立 checkout |
