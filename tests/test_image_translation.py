@@ -143,6 +143,41 @@ def test_concurrent_paid_requests_are_rejected_and_lock_is_released(tmp_path):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("failure,phase,cause", [
+    ("connection", "provider_request", "ConnectError"),
+    ("json", "provider_response", "JSONDecodeError"),
+    ("base64", "provider_response", "Error"),
+    ("image", "image_decode", "UnidentifiedImageError"),
+])
+def test_provider_failure_diagnostics_are_specific_private_and_not_retried(
+        tmp_path, caplog, failure, phase, cause):
+    calls = []
+
+    def vendor(request):
+        calls.append(request)
+        if failure == "connection":
+            raise httpx.ConnectError("sensitive-provider-message https://private.example/?key=test-provider-secret")
+        if failure == "json":
+            return httpx.Response(200, content=b"sensitive-provider-message test-provider-secret")
+        if failure == "base64":
+            return httpx.Response(200, json={"data": [{"b64_json": "***"}]})
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"bad image").decode()}]})
+
+    settings = provider_settings(tmp_path)
+    with TestClient(make_app(settings)) as client:
+        client.app.state.image_translation = ImageTranslationService(
+            settings, ImageProvider(settings, httpx.MockTransport(vendor)))
+        response = client.post("/api/realistic", headers=HEADERS,
+                               files={"image": ("painting.png", image_bytes(), "image/png")})
+        assert response.status_code == 502
+        assert response.json()["detail"] == "Image generation failed; check provider configuration and availability"
+        assert not client.app.state.image_translation.busy.locked()
+    assert len(calls) == 1
+    assert f"phase={phase}" in caplog.text and f"cause={cause}" in caplog.text
+    for private in ("sensitive-provider-message", "test-provider-secret", "private.example"):
+        assert private not in caplog.text and private not in response.text
+
+
 def test_provider_image_url_does_not_receive_credentials(tmp_path):
     requests = []
 

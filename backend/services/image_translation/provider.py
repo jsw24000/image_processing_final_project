@@ -57,10 +57,12 @@ class ImageProvider:
     async def generate(self, files: dict[str, bytes], order: list[str]) -> bytes:
         settings = self.settings
         references = [("image[]", (name + ".png", files[name + ".png"], "image/png")) for name in order]
+        phase = "client_setup"
         try:
             # Existing host proxy settings apply only to this outgoing HTTP client.
             async with httpx.AsyncClient(timeout=settings.image_timeout_seconds, follow_redirects=False,
                                          transport=self.transport) as client:
+                phase = "provider_request"
                 async with client.stream(
                     "POST", settings.image_api_base_url.rstrip("/") + "/images/edits",
                     headers={"Authorization": "Bearer " + settings.image_api_key.get_secret_value()},
@@ -71,23 +73,29 @@ class ImageProvider:
                     if response.status_code != 200:
                         raise ProviderError(f"Image provider HTTP {response.status_code}")
                     payload = await read_bounded(response, 2 * settings.max_upload_bytes + 1024 * 1024)
+                phase = "provider_response"
                 body = json.loads(payload)
                 item = body["data"][0]
                 if item.get("b64_json"):
                     raw = base64.b64decode(item["b64_json"], validate=True)
                 elif item.get("url"):
+                    phase = "image_download_validation"
                     await asyncio.to_thread(validate_download_url, item["url"])
                     # Authorization is supplied per POST, never forwarded to storage.
+                    phase = "image_download"
                     async with client.stream("GET", item["url"]) as response:
                         if response.status_code != 200:
                             raise ProviderError("Image download failed")
                         raw = await read_bounded(response, settings.max_upload_bytes)
                 else:
                     raise ProviderError("Missing provider image")
+            phase = "image_decode"
             return await asyncio.to_thread(convert_png, raw, settings)
         except httpx.TimeoutException as error:
             raise asyncio.TimeoutError from error
-        except ProviderError:
-            raise
+        except ProviderError as error:
+            raise ProviderError(f"{error}; phase={phase}") from error
         except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError, binascii.Error) as error:
-            raise ProviderError("Invalid provider response or unavailable network") from error
+            # Exception messages may contain credentials, private URLs or response bodies.
+            # These static phases and exception class names are safe for server diagnostics.
+            raise ProviderError(f"Image provider failure phase={phase} cause={type(error).__name__}") from error
