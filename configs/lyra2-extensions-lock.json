@@ -1,0 +1,58 @@
+{
+  "flash_attention": {
+    "version": "2.8.3.post2",
+    "url": "https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post2/flash_attn-2.8.3.post2%2Bcu12torch2.8cxx11abiTRUE-cp310-cp310-linux_x86_64.whl",
+    "sha256": "203608ec486ec866a64b5debe1ad554b73d70632ee0f939c0b2e017057ecf23f",
+    "bytes": 256221094,
+    "license": "BSD-3-Clause"
+  },
+  "transformer_engine": {
+    "version": "2.6.0.post1",
+    "license": "Apache-2.0",
+    "reason": "2.6.0 cu12 wheel incorrectly links CUDA 13; post1 is the publisher packaging fix (NVIDIA/TransformerEngine issue 2040)."
+  },
+  "gsplat": {
+    "url": "https://github.com/nerfstudio-project/gsplat.git",
+    "revision": "0b4dddf04cb687367602c01196913cde6a743d70",
+    "license": "Apache-2.0"
+  },
+  "spz": {
+    "url": "https://github.com/nianticlabs/spz.git",
+    "revision": "a4fc69e7948c7152e807e6501d73ddc9c149ce37",
+    "license": "MIT"
+  },
+  "eigen": {
+    "version": "3.4.0",
+    "url": "https://conda.anaconda.org/conda-forge/linux-64/eigen-3.4.0-h54a6638_2.conda",
+    "sha256": "a627704a4dc57459dbcdec8296c3f7f1801e53d441b7cadb56a2caa57920a5b3",
+    "bytes": 1173190,
+    "license": "MPL-2.0"
+  },
+  "moge": {
+    "url": "https://github.com/microsoft/MoGe.git",
+    "revision": "07444410f1e33f402353b99d6ccd26bd31e469e8",
+    "license": "MIT (code); model weights have separate terms",
+    "mode": "Pinned source on PYTHONPATH; only moge.model.v1 is used, no UI/training installation",
+    "reason": "Current MoGe 3.0 changes API/dependencies; use the v1-compatible source available at Lyra release."
+  },
+  "utils3d": {
+    "url": "https://github.com/EasternJournalist/utils3d.git",
+    "revision": "3fab839f0be9931dac7c8488eb0e1600c236e183",
+    "license": "MIT"
+  },
+  "decord": {
+    "version": "0.6.0",
+    "url": "https://files.pythonhosted.org/packages/11/79/936af42edf90a7bd4e41a6cac89c913d4b47fa48a26b042d5129a9242ee3/decord-0.6.0-py3-none-manylinux2010_x86_64.whl",
+    "sha256": "51997f20be8958e23b7c4061ba45d0efcd86bffd5fe81c695d0befee0d442976",
+    "license": "APACHE",
+    "repair": "The published py3-none filename contains an erroneous cp36-cp36m WHEEL tag; retag with build 0lyra1 after real Python 3.10 decoding checks.",
+    "bytes": 13602299
+  },
+  "transformer_engine_core": {
+    "version": "2.6.0.post1",
+    "url": "https://files.pythonhosted.org/packages/06/a3/083982615f6b28b30cf4d70939a67c2f6e6fd28e73fd8e96012dbebd59f3/transformer_engine_cu12-2.6.0.post1-py3-none-manylinux_2_28_x86_64.whl",
+    "bytes": 277344566,
+    "sha256": "197df838f70a4b862ba4e5056850888f74ee4a180a32c68c1e4e6eb7e611e42f",
+    "license": "Apache-2.0"
+  }
+}

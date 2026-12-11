@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "validation_status": "fixed_inventory_verified",
+  "weights": [
+    {
+      "repo_id": "vipe-torch-hub",
+      "revision": "fixed-official-downloads-with-measured-sha256",
+      "destination": "vipe-torch-hub",
+      "storage": "torch_hub_cache",
+      "hash_provenance": "Measured after complete official downloads; no publisher-provided digest is claimed",
+      "files": [
+        {
+          "path": "geocalib/pinhole.tar",
+          "url": "https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-pinhole.tar",
+          "bytes": 116074121,
+          "sha256": "86d6aeacd8bbd974c59ce39f61854e00d36911c732ad89be471476fd708722ac",
+          "license": "CC-BY-4.0 (weights); Apache-2.0 (code)",
+          "license_url": "https://github.com/cvg/GeoCalib/blob/main/LICENSE-WEIGHTS"
+        },
+        {
+          "path": "droid_slam/droid.pth",
+          "url": "https://drive.usercontent.google.com/download?id=1PpqVt1H4maBa_GbPJp4NwxRsd9jk-elh&export=download&confirm=t",
+          "bytes": 16061701,
+          "sha256": "46476ef64cde45a97504910d6f3de2eef7b398ec1c6e4e668815c29076024526",
+          "license": "BSD-3-Clause project code; separate weight license not asserted",
+          "source_url": "https://github.com/princeton-vl/DROID-SLAM"
+        }
+      ]
+    }
+  ]
+}

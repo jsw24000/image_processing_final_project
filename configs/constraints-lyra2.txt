@@ -1,0 +1,8 @@
+# Keep the validated CUDA runtime fixed when resolving Lyra dependencies.
+-c lyra2-environment-inventory.txt
+torch==2.8.0+cu128
+torchvision==0.23.0+cu128
+numpy==1.26.4
+protobuf==4.25.3
+onnx==1.18.0
+onnx-ir==0.1.7
