@@ -230,3 +230,32 @@ SHA256 为 `233e0647849913e6404150c1e9c5e4f31c1368aefee330958d038d7afecb8f2e`，
 升级后操作及未完成验证见 [DEPLOYMENT.md](DEPLOYMENT.md#服务器直接运行-ngrok)：
 启动 ngrok，确认真实连接后验证公网 health=200、无 Key=401、既有任务元数据和 SPZ
 分段下载，再由独立电脑手动完成前端加载。无需为此重复付费生图。
+
+## 2026-12-11：套餐升级后的服务器端 ngrok 公网验证
+
+用户确认套餐升级后，复用数据盘已有的模式 600 私密配置和 HTTP 代理启动
+`painting-world-ngrok`，客户端于北京时间 **12:08:00** 发布 HTTPS 入口。
+本次不再出现 `ERR_NGROK_9009`；连接验证期间没有心跳超时或重连错误。
+API 与 ngrok 保持运行，Cloudflare 会话未启动，没有修改系统代理或防火墙。
+这里记录的是本次实测，不代表长期可用性保证。
+
+使用既有已完成任务，通过公网入口执行只读检查，结果如下：
+
+| 检查 | 实测结果 |
+| --- | --- |
+| `/api/health` | 200，model_ready=true、worker=idle；首次约 1.35 秒 |
+| 不带 Key 读取任务或 SPZ | 均为 401 |
+| 带 Key 读取任务和 metadata.json | 均为 200；元数据 20,050 字节 |
+| SPZ Range `bytes=0-1048575` | 206，1,048,576 字节，与本地相同字节段逐字节一致 |
+| 完整 SPZ | 200，70,084,813 字节，约 68.144 秒，SHA256 与 metadata 一致 |
+| 完整下载后再次检查 health | 200 |
+
+完整 SPZ SHA256：`3cacc7971fdd618e80df54d6b619f066f10a8ee9e8db5edf0d9f0be5e54a2d04`。
+详细报告保存在数据盘 `logs/ngrok-public-20261211.json`，模式 600；其中包含实际入口
+和任务标识，保持私密，不提交 Git。校验流式消费完整响应，没有再次生成或复制大资产。
+
+检查了协作者仓库当前 `vite.config.js`：`FLASHWORLD_API_BASE` 指定代理目标，
+`FLASHWORLD_API_KEY` 由 Node 注入，已有 `ngrok-skip-browser-warning: 1`。
+因此此次切换只需更新前端私密 `.env.local` 中的地址、保留原 Key、重启 Vite。
+服务器不需要笔记本 SSH/ngrok 中转；独立电脑的浏览器场景加载仍由用户手动验收。
+本阶段没有新增 GPU 推理、付费写实化请求或模型代码变更，未重复 CPU 测试。

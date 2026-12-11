@@ -138,8 +138,11 @@ ngrok 客户端是独立许可的软件；本仓库仅保存下载锁定信息�
 `--use-env-proxy`；它只修改本项目 ngrok 配置，不修改系统代理。
 **ngrok 的 HTTP(S) 代理连接功能要求 Pay-as-you-go 套餐**，免费账号会返回
 `ERR_NGROK_9009`。账号充值余额不等于开通这一功能，套餐变更和付款由用户自行操作。
-本机 2026-12-11 实测代理连接受到该限制；直连曾发布入口但心跳断开，尚不稳定。
-本机已保留用户原令牌及私密代理配置，当前停止 ngrok，待用户升级后继续验证：
+本机 2026-12-11 升级前实测代理连接受到该限制；直连曾发布入口但心跳断开。
+用户升级后，已使用原令牌及私密代理配置建立服务器端连接，公网健康、鉴权、元数据、
+SPZ 分段和完整下载均通过；API 与 ngrok 当前保持运行。实测证据见
+[VALIDATION_REPORT.md](VALIDATION_REPORT.md#2026-12-11套餐升级后的服务器端-ngrok-公网验证)。
+日后需要启动时执行：
 
 ```bash
 bash scripts/services.sh start ngrok
@@ -183,8 +186,14 @@ bash scripts/services.sh restart ngrok
 主机重启后需重新启动，当前不配置系统服务或开机自启。
 
 协作者在各自的前端 `.env.local` 更新 `FLASHWORLD_API_BASE` 为实际入口地址，
-保留原来的后端 Key，并重启 Vite。前端 `/api` 代理继续发送
+保留原来的后端 Key，并重启 Vite。Base URL 不带 `/api` 或 `/docs`。
+例如在 Windows 前端仓库编辑已忽略的 `.env.local` 后，结束旧 dev 进程，再运行
+`npm run dev`；首次安装依赖才需 `npm ci`。浏览器打开 Vite 输出的本地页面地址，
+后端公网地址只用于 API 转发。前端 `/api` 代理继续发送
 `ngrok-skip-browser-warning: 1`，保留 `X-API-Key` 注入，浏览器通过同源代理访问。
+目前的路径是：浏览器 → 本机 Vite/Node 代理 → ngrok HTTPS 入口 → GPU 主机
+`127.0.0.1:8000`。不再依赖笔记本 SSH 转发或笔记本 ngrok。后端 Key 仅留在可信
+Node 进程配置中；ngrok Authtoken 和图像供应商 Key 不提供给前端。
 免费流量额度、提示页和客户端网络问题不会因为迁移到 GPU 主机而自动消失。
 
 官方资料：[Linux 安装](https://ngrok.com/download/linux)、
