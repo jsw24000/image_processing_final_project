@@ -66,6 +66,15 @@ def main():
             begin = time.monotonic()
             record = {"name": label, "start_seconds": begin - start, "completed": False}
             metrics["components"].append(record)
+            stages = {"checkpoint_model_loading": "loading_model", "da3_model_loading": "loading_model",
+                      "dmd_sampling": "video_generation", "vipe_pose_estimation": "pose_estimation",
+                      "da3_gaussian_reconstruction": "gaussian_reconstruction",
+                      "gaussian_ply_export": "exporting", "final_ply_gaussian_rendering": "validating"}
+            if label in stages and os.environ.get("LYRA2_PROGRESS_FILE"):
+                path = Path(os.environ["LYRA2_PROGRESS_FILE"])
+                temporary = path.with_suffix(".tmp")
+                temporary.write_text(json.dumps({"stage": stages[label]}) + "\n")
+                temporary.replace(path)
             try:
                 result = function(*call_args, **kwargs)
                 torch.cuda.synchronize()

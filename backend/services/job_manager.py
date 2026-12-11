@@ -2,7 +2,9 @@ import fcntl
 import json
 import logging
 import multiprocessing as mp
+import os
 import shutil
+import signal
 import sqlite3
 import threading
 import time
@@ -10,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from backend.services.asset_manager import ASSET_TYPES
-from backend.services.gpu_worker import run_worker
+from backend.services.gpu_worker import owned_worker_entry, run_worker
 
 logger = logging.getLogger("backend.jobs")
 
@@ -48,6 +50,8 @@ class JobManager:
         self.model_ready = False
         self.worker_status = "idle"
         self.instance_lock = None
+        self.worker_group = None
+        self.worker_model = None
         self.context = mp.get_context("spawn")
 
     def connect(self):
@@ -86,7 +90,8 @@ class JobManager:
             self.instance_lock = None
 
     # Persist an input image and generation options; return its job ID or raise a capacity error.
-    def submit(self, image_path: Path, prompt: str, seed: int, trajectory: str):
+    def submit(self, image_path: Path, prompt: str, seed: int, trajectory: str,
+               original_image: Path | None = None):
         with self.lock:
             if not self.thread or not self.thread.is_alive() or self.stop_event.is_set():
                 raise WorkerUnavailableError
@@ -101,8 +106,11 @@ class JobManager:
                 folder.mkdir(mode=0o700)
                 try:
                     shutil.move(str(image_path), folder / "upload.png")
+                    if original_image is not None:
+                        shutil.copyfile(original_image, folder / "source-original")
                     payload = {"image_path": str(folder / "upload.png"), "output_dir": str(folder / "output"),
-                               "prompt": prompt, "seed": seed, "trajectory": trajectory}
+                               "prompt": prompt, "seed": seed, "trajectory": trajectory,
+                               "_model": self.settings.world_generation_model}
                     now = time.time()
                     db.execute("INSERT INTO jobs(id,status,created,updated,request) VALUES(?,?,?,?,?)",
                                (job_id, "queued", now, now, json.dumps(payload)))
@@ -127,7 +135,7 @@ class JobManager:
             ready = self.model_ready and process is not None and process.is_alive()
         except ValueError:  # process handle may be closing concurrently after a failure
             ready = False
-        return {"status": "ok", "model_ready": ready,
+        return {"status": "ok", "model_ready": ready, "model": self.settings.world_generation_model,
                 "worker": self.worker_status, "supervisor_alive": bool(self.thread and self.thread.is_alive()),
                 "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0),
                           "capacity": self.settings.queue_capacity}}
@@ -142,16 +150,36 @@ class JobManager:
     # Start the configured GPU subprocess and establish its pipe; takes no arguments, returns None.
     def spawn(self):
         self.connection, child = self.context.Pipe()
-        self.process = self.context.Process(target=self.worker_target, args=(child, self.settings), daemon=True)
+        self.process = self.context.Process(target=owned_worker_entry,
+                                            args=(child, self.settings, self.worker_target), daemon=True)
         self.process.start()
         child.close()
         self.model_ready = False
+        self.worker_group = None
 
     def discard_worker(self):
         if self.process:
+            group = self.worker_group
+            if group is None and self.process.is_alive():
+                try:
+                    if os.getpgid(self.process.pid) == self.process.pid:
+                        group = self.process.pid
+                except ProcessLookupError:
+                    pass
             if self.process.is_alive():
-                self.process.terminate()
+                if group:
+                    try:
+                        os.killpg(group, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    self.process.terminate()
             self.process.join(timeout=3)
+            if group:
+                try:
+                    os.killpg(group, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             if self.process.is_alive():
                 self.process.kill()
                 self.process.join(timeout=3)
@@ -159,15 +187,21 @@ class JobManager:
         if self.connection:
             self.connection.close()
         self.process = self.connection = None
+        self.worker_group = None
+        self.worker_model = None
         self.model_ready = False
 
     # Send a queued database row to the worker and persist its stages/result or failure; returns None.
     def execute(self, row):
         job_id = row["id"]
         try:
+            requested_model = json.loads(row["request"]).get("_model", "flashworld")
+            if self.worker_model is not None and self.worker_model != requested_model:
+                self.discard_worker()
             if not self.process or not self.process.is_alive():
                 self.discard_worker()
                 self.spawn()
+            self.worker_model = requested_model
             self.worker_status = "busy"
             self.connection.send({**json.loads(row["request"]), "_job_id": job_id})
             deadline = time.monotonic() + self.settings.job_timeout_seconds
@@ -177,6 +211,8 @@ class JobManager:
                     return
                 if self.connection.poll(0.1):
                     message = self.connection.recv()
+                    if message.get("worker_group") == self.process.pid:
+                        self.worker_group = self.process.pid
                     if "ready" in message:
                         self.model_ready = message["ready"]
                     if "stage" in message:

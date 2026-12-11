@@ -24,6 +24,10 @@ class FlashWorldAdapter(WorldGenerator):
         self.load_memory = None
         self.generation_count = 0
 
+    @property
+    def is_loaded(self) -> bool:
+        return self.system is not None
+
     # Load pinned local model weights if needed; takes no arguments and returns None.
     def load(self):
         if self.system is not None:

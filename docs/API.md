@@ -1,8 +1,8 @@
 # API 调用约定
 
-Lyra 独立完整推理已通过，但项目自由视角收益未满足替换门槛，当前 API 继续使用
-FlashWorld；没有新增模型选择配置或改变接口。[Lyra 验证报告](LYRA2_VALIDATION_REPORT.md)
-记录了未进入后端迁移及未执行 Lyra HTTP E2E 的原因。
+API 支持服务端选择 `flashworld` / `lyra2_dmd`，上传、轮询和下载协议保持兼容。
+本机按用户明确要求启用 Lyra 团队内部科研试用；这不代表质量门槛已通过。
+真实 HTTP 验证及质量限制见 [Lyra 验证报告](LYRA2_VALIDATION_REPORT.md)。
 
 本地 Base URL：`http://127.0.0.1:8000`。公网 Base URL 由当前 Quick Tunnel 输出，
 只在私下会话交付，不能硬编码或提交仓库。所有路径相对于同一个 origin。
@@ -16,7 +16,7 @@ FlashWorld；没有新增模型选择配置或改变接口。[Lyra 验证报告]
 无需认证，200 表示 HTTP 在线，示例：
 
 ```json
-{"status":"ok","model_ready":false,"worker":"idle","supervisor_alive":true,
+{"status":"ok","model_ready":false,"model":"lyra2_dmd","worker":"idle","supervisor_alive":true,
  "queue":{"queued":0,"running":0,"capacity":3}}
 ```
 
@@ -56,7 +56,9 @@ multipart/form-data：
 | seed | integer | 42，范围 0…4294967295 |
 | trajectory | enum | landscape / lateral / forward / orbit，默认 landscape |
 
-输入会应用 EXIF 方向、移除元数据并转 RGB PNG；模型再中心裁剪/缩放至 704×480。
+输入会应用 EXIF 方向、移除元数据并转 RGB PNG；原始上传字节另存于私有任务目录。
+FlashWorld 再中心裁剪/缩放至 704×480；Lyra 默认等比缩放并边缘填充至 704×480，
+保留完整构图，默认生成 161 帧。模型和帧数由服务端配置，不能在上传时指定。
 输入应已完成写实化，不执行山水画转照片。
 
 成功立即返回 202：`{"job_id":"32位小写十六进制ID","status":"queued"}`。
@@ -75,7 +77,9 @@ curl --fail-with-body -H "X-API-Key: $FLASHWORLD_API_KEY" \
 
 200：status 为 queued/running/completed/failed，stage 为实际阶段或 null，
 created_at/updated_at 为 Unix 秒。阶段包括 starting、loading_model、preprocessing、
-inference_and_preview、exporting、validating，不提供虚构的百分比。
+inference_and_preview、exporting、validating；Lyra 还包括 video_generation、
+pose_estimation、gaussian_reconstruction，不提供虚构的百分比。
+`model` 是入队时持久化的模型名；没有该字段的历史请求视为 FlashWorld。
 
 completed 示例（省略时间字段）：
 
@@ -88,6 +92,13 @@ completed 示例（省略时间字段）：
 
 另有 input、view_start、view_input、view_end 图像。用 `API_BASE + assets.spz` 下载，
 下载同样需要 key。不要把返回路径当作 GPU 主机文件路径。
+
+Lyra 的 preview 和视图 PNG 来自最终 Gaussian 场景渲染。DMD 观测视频、深度、
+条件相机及重建相机保存在私有任务目录，不新增公开下载路径。metadata 的旧兼容字段
+`camera.generation_input_c2w_exported` 在 Lyra 中表示导出 GS 的首个重建参考相机
+（OpenGL C2W），不是 DMD 条件相机；来源另有明确标记，生成到重建的未知变换为 null。
+Lyra 按任务启动独立环境并释放 CUDA，空闲时 `model_ready=false` 正常；HTTP health
+及队列仍可用。161 帧任务目前约 6 分钟，客户端应持续轮询而非重复提交。
 
 failed 的 error 包含 code/message，不含 traceback/内部路径；错误码包括
 out_of_memory、generation_failed、timeout、worker_exited、interrupted。

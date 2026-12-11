@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from scripts.download_lyra2_models import check_storage
+from scripts.lyra2_paths import allowed_output
 from scripts.lyra2_resources import limit_lyra2_cpu
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +48,8 @@ def verify_deployment(root: Path, source: Path):
             raise RuntimeError(f"Re-verify the completed download manifest for {name}")
 
 
-def run_stage(command: list[str], work: Path, log: Path, timeout: float) -> dict:
+def run_stage(command: list[str], work: Path, log: Path, timeout: float,
+              isolated_group: bool = True) -> dict:
     import psutil
     from pynvml import (
         nvmlDeviceGetComputeRunningProcesses,
@@ -65,7 +67,7 @@ def run_stage(command: list[str], work: Path, log: Path, timeout: float) -> dict
     try:
         with log.open("w") as output:
             process = subprocess.Popen(command, cwd=work, stdout=output,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
+                                       stderr=subprocess.STDOUT, start_new_session=isolated_group)
             log.with_suffix(".command.json").write_text(json.dumps(
                 {"argv": command, "cwd": str(work), "pid": process.pid}, indent=2) + "\n")
             monitored = psutil.Process(process.pid)
@@ -96,7 +98,10 @@ def run_stage(command: list[str], work: Path, log: Path, timeout: float) -> dict
             # start_new_session gives this owned CLI an exclusive process group.
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 try:
-                    os.killpg(process.pid, sig)
+                    if isolated_group:
+                        os.killpg(process.pid, sig)
+                    elif process.poll() is None:
+                        process.send_signal(sig)
                 except ProcessLookupError:
                     break
                 if sig == signal.SIGTERM:
@@ -150,6 +155,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--timeout", type=float, default=1800)
     parser.add_argument("--offload", action="store_true")
+    parser.add_argument("--api-job-root", type=Path)
     args = parser.parse_args()
     require_lyra2_environment()
     cpu_resources = limit_lyra2_cpu()
@@ -159,7 +165,7 @@ def main():
     root = Path(os.environ.get("FLASHWORLD_DATA_ROOT", "/data/3dsm/image_processing_final_project")).resolve()
     source = Path(os.environ.get("LYRA2_SOURCE", PROJECT_ROOT / "third_party/lyra/Lyra-2")).resolve()
     output = args.output.expanduser().resolve()
-    if not output.is_relative_to(root / "assets/lyra2_validation"):
+    if not allowed_output(output, root, args.api_job_root, "lyra"):
         parser.error("Output must be in this project's data-root assets/lyra2_validation")
     check_storage(root, 15 * 1024**3)
     verify_deployment(root, source)
@@ -269,7 +275,8 @@ def main():
                        "--pose_scale", str(pose_scale), "--output_path", str(output / "generated"), "--use_dmd"]
             if args.offload:
                 command += ["--offload", "--offload_when_prompt", "--offload_da3_diffusion"]
-            metadata["stages"]["video"] = run_stage(command, work, output / "video.log", args.timeout)
+            metadata["stages"]["video"] = run_stage(command, work, output / "video.log", args.timeout,
+                                                    isolated_group=args.api_job_root is None)
             persist()
         video_metrics = json.loads((output / "video_metrics.json").read_text())
         if not video_metrics["completed"] or not video_metrics["dmd_method_calls"]:
@@ -284,7 +291,8 @@ def main():
                        "--input_video_path", str(video), "--output_dir", str(reconstruction),
                        "--da3_model_path_custom", str(work / "checkpoints/recon/model.pt")]
             metadata["stages"]["reconstruction"] = run_stage(
-                command, work, output / "reconstruction.log", args.timeout)
+                command, work, output / "reconstruction.log", args.timeout,
+                isolated_group=args.api_job_root is None)
             persist()
             metadata["gs_render"] = video_info(reconstruction / "gs_trajectory.mp4", args.frames)
             if metadata["gs_render"]["resolution_hw"] != resolution_hw:

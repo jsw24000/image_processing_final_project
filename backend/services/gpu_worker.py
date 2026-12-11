@@ -9,6 +9,26 @@ from backend.pipelines.image_to_3d import ImageTo3DPipeline
 from backend.services.world_generation.base import GenerationRequest
 
 
+def owned_worker_entry(connection, settings, target):
+    """An exclusive group includes every CLI descendant, including on API death."""
+    os.setsid()
+    from scripts.lyra2_resources import limit_lyra2_cpu
+
+    limit_lyra2_cpu()
+    parent = os.getppid()
+
+    def terminate_group(signum, frame):
+        os.killpg(os.getpid(), signal.SIGKILL)
+
+    signal.signal(signal.SIGTERM, terminate_group)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)
+    if parent == 1 or os.getppid() != parent:
+        terminate_group(signal.SIGTERM, None)
+    connection.send({"worker_group": os.getpid()})
+    target(connection, settings)
+
+
 # Receive generation payloads over connection using settings, and send stages/results until shutdown; returns None.
 def run_worker(connection, settings):
     # Linux: do not leave a GPU model alive if the API is killed abruptly.
@@ -19,23 +39,37 @@ def run_worker(connection, settings):
         return
     configure_logging(settings.data_root, "worker")
     logger = logging.getLogger("backend.worker")
-    from backend.services.world_generation.flashworld import FlashWorldAdapter
+    from backend.services.world_generation.factory import create_generator
 
-    adapter = FlashWorldAdapter(settings)
-    pipeline = ImageTo3DPipeline(adapter)
+    adapter = None
+    selected = None
     try:
         while True:
             payload = connection.recv()
             if payload is None:
                 break
             job_id = payload.pop("_job_id", "unavailable")
+            model = payload.pop("_model", "flashworld")
             try:
-                connection.send({"stage": "loading_model" if adapter.system is None else "preprocessing"})
+                if model != selected:
+                    if adapter is not None:
+                        adapter.unload()
+                    adapter, selected = create_generator(settings, model), model
+                pipeline = ImageTo3DPipeline(adapter)
+                connection.send({"stage": "loading_model" if not adapter.is_loaded else "preprocessing"})
                 adapter.load()
-                connection.send({"ready": True})
+                connection.send({"ready": adapter.is_loaded})
                 connection.send({"stage": "preprocessing"})
-                result = pipeline.run(GenerationRequest(**payload),
-                                      lambda stage: connection.send({"stage": stage}))
+
+                def report(stage):
+                    connection.send({"stage": stage})
+                    if selected == "lyra2_dmd":
+                        connection.send({"ready": stage in {
+                            "video_generation", "pose_estimation", "gaussian_reconstruction"}})
+
+                result = pipeline.run(GenerationRequest(**payload), report)
+                if selected == "lyra2_dmd":
+                    connection.send({"ready": False})
                 connection.send({"result": result})
             except Exception as error:
                 logger.exception("Model operation failed for job %s", job_id)
@@ -46,4 +80,6 @@ def run_worker(connection, settings):
     except (EOFError, BrokenPipeError):
         pass
     finally:
+        if adapter is not None:
+            adapter.unload()
         connection.close()

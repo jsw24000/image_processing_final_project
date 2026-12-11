@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     offload_vae: bool = False
     offload_transformer_during_vae: bool = False
     preview_video: bool = True
+    world_generation_model: Literal["flashworld", "lyra2_dmd"] = Field(
+        default="flashworld", validation_alias="WORLD_GENERATION_MODEL")
+    lyra_data_root: Path | None = Field(default=None, validation_alias="LYRA2_DATA_ROOT")
+    lyra_environment: Path | None = Field(default=None, validation_alias="LYRA2_ENV")
+    lyra_source: Path = Field(default=Path(__file__).resolve().parents[2] / "third_party/lyra/Lyra-2",
+                              validation_alias="LYRA2_SOURCE")
+    lyra_frames: Literal[81, 161] = Field(default=161, validation_alias="LYRA2_FRAMES")
+    lyra_resolution: Literal["480,704", "480,832"] = Field(default="480,704", validation_alias="LYRA2_RESOLUTION")
     image_api_base_url: str = Field(default="", validation_alias="IMAGE_API_BASE_URL")
     image_api_key: SecretStr = Field(default="", validation_alias="IMAGE_API_KEY")
     image_model: str = Field(default="", validation_alias="IMAGE_MODEL")
@@ -34,6 +42,17 @@ class Settings(BaseSettings):
     @classmethod
     def absolute_path(cls, value: Path) -> Path:
         return value.expanduser().resolve()
+
+    @field_validator("lyra_data_root", "lyra_environment", "lyra_source")
+    @classmethod
+    def optional_absolute_path(cls, value: Path | None) -> Path | None:
+        return value.expanduser().resolve() if value is not None else None
+
+    @field_validator("lyra_frames", mode="before")
+    @classmethod
+    def frame_count_from_environment(cls, value):
+        # Settings reads environment values as strings, including numeric Literals.
+        return int(value) if isinstance(value, str) and value in {"81", "161"} else value
 
     @field_validator("api_key")
     @classmethod

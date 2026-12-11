@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "painting-world-backend"
 version = "0.1.0"
-description = "Authenticated painting translation and asynchronous FlashWorld Image-to-3D backend"
+description = "Authenticated painting translation and asynchronous Image-to-3D backend"
 requires-python = ">=3.10"
 dependencies = [
   "fastapi==0.123.0", "uvicorn==0.38.0", "python-multipart==0.0.20",

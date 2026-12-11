@@ -8,8 +8,10 @@ CPU reference algorithm and external image-provider adapter are now integrated.
 `/api/preprocess` validates and preserves original bytes. Wavelets and edges are
 used only inside `/api/realistic`. Preserve direct Stage 2 access.
 `TASK.md` records the historical FlashWorld delivery. The current Lyra Goal and
-`docs/LYRA2_MIGRATION.md` define separate acceptance gates. Keep FlashWorld stable
-until real Lyra video, GS reconstruction and quality comparison pass.
+`docs/LYRA2_MIGRATION.md` define separate acceptance gates. Real Lyra inference and
+HTTP E2E passed, but quality benefit was not established. The user subsequently
+requested an internal research trial and confirmed remote-use permission. Keep
+FlashWorld available for rollback and do not describe the trial as a quality win.
 Never describe mock outputs,
 imports, downloaded weights or an unexecuted command as successful real inference.
 Use Chinese for collaborator reports and documentation; use English code/filenames.
@@ -37,7 +39,8 @@ Target: `jsw24000/image_processing_final_project`, branch `main`; no force pushe
 - `configs/model-lock.json`: source/dependency/weight revisions and license metadata.
 - `third_party/FlashWorld/`: ignored, clean official checkout, created by fetch script.
 - `third_party/lyra/`: ignored, pinned official Lyra checkout. Real inference passed;
-  the measured quality gain was insufficient, so the production backend remains FlashWorld.
+  the measured quality gain was insufficient. The current host selects Lyra only
+  for the user-authorized internal research trial; fresh configs default to FlashWorld.
 - `scripts/lyra2_env.sh`: isolated Lyra interpreter/cache paths; never upgrade
   packages inside the FlashWorld environment for Lyra compatibility.
 
@@ -157,6 +160,11 @@ Read `docs/LYRA2_MIGRATION.md` and `docs/LYRA2_VALIDATION_REPORT.md` before cont
 Lyra weights use the NVIDIA Internal Scientific Research and Development Model
 License, separately from Apache-2.0 code. Keep experiments local and non-production;
 do not expose Lyra through existing public tunnels without confirmed permission.
+The user confirmed permission for team-internal remote research via the existing
+entrance on 2026-12-11. This does not authorize general public production use.
+WORLD_GENERATION_MODEL selects flashworld or lyra2_dmd on the server; persist it
+at enqueue and interpret legacy requests as FlashWorld. CLI descendants stay in
+the exclusive worker process group and must be cleaned on failure or parent death.
 Use fixed-revision weights and offline inference. The condition trajectory (OpenCV
 W2C) and the reconstructed scene's estimated cameras are distinct artifacts.
 Do not reuse FlashWorld OpenGL camera arrays or its tensor exporter for Lyra.

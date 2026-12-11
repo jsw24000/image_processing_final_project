@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "validation_status": "standalone_inference_verified_quality_gate_not_met",
+  "validation_status": "real_inference_http_verified_internal_research_trial",
   "source": {
     "url": "https://github.com/nv-tlabs/lyra.git",
     "revision": "9fffc9adc37004091ecf26ef03abfb3abdf4d59a",
@@ -409,8 +409,20 @@
       832
     ],
     "frames": 81,
-    "validated_resolutions_hw": [[480, 832], [480, 704]],
-    "validated_frame_counts": [81, 161],
+    "validated_resolutions_hw": [
+      [
+        480,
+        832
+      ],
+      [
+        480,
+        704
+      ]
+    ],
+    "validated_frame_counts": [
+      81,
+      161
+    ],
     "current_cpu_policy": {
       "logical_cores": 1,
       "library_threads": 1,
@@ -420,7 +432,10 @@
   "acceptance": {
     "standalone_deployment": "passed",
     "project_free_view_benefit": "not_established",
-    "backend_migration": "not_enabled_after_quality_evaluation",
-    "evidence_report": "docs/LYRA2_VALIDATION_REPORT.md"
+    "backend_migration": "user_requested_internal_research_trial_http_passed",
+    "evidence_report": "docs/LYRA2_VALIDATION_REPORT.md",
+    "quality_gate": "not_met",
+    "remote_use": "user_confirmed_team_internal_research_permission",
+    "real_http_case": "161_frames_480x704_orbit_9461760_gaussians"
   }
 }

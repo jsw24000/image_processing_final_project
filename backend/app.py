@@ -29,7 +29,7 @@ def create_app(settings=None, manager_factory=JobManager):
         finally:
             await run_in_threadpool(app.state.manager.stop)
 
-    app = FastAPI(title="FlashWorld Image-to-3D API", version="0.1.0", lifespan=lifespan,
+    app = FastAPI(title="Painting World Image-to-3D API", version="0.1.0", lifespan=lifespan,
                   description="Validate images, optionally translate paintings, and queue authenticated Gaussian scene generation.")
     app.add_middleware(RequestGuard, api_key=settings.api_key.get_secret_value(),
                        max_body_bytes=settings.max_upload_bytes + 64 * 1024)

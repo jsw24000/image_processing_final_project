@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from scripts.download_lyra2_models import PROJECT_ROOT, check_storage, verify_file
+from scripts.lyra2_paths import allowed_output
 from scripts.lyra2_resources import limit_lyra2_cpu
 from scripts.prepare_lyra2_inputs import prepare_image
 from scripts.run_lyra2 import require_lyra2_environment
@@ -21,12 +22,13 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--resolution", choices=["480,832", "480,704"], default="480,832")
+    parser.add_argument("--api-job-root", type=Path)
     args = parser.parse_args()
     require_lyra2_environment()
     cpu_resources = limit_lyra2_cpu()
     root = Path(os.environ["FLASHWORLD_DATA_ROOT"]).resolve()
     output = args.output.resolve()
-    if not output.is_relative_to(root / "assets/lyra2_validation"):
+    if not allowed_output(output, root, args.api_job_root, "lyra-depth"):
         parser.error("Write depth evidence under data-root assets/lyra2_validation")
     check_storage(root, 100 * 1024**2)
     if args.device == "cuda":

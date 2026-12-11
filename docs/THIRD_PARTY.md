@@ -2,7 +2,9 @@
 
 ## Lyra 2.0 实验部署
 
-Lyra 目前仅处于本地部署验证阶段，没有接入稳定公网服务。源码、权重及扩展分别锁在
+Lyra 已完成真实本地及 HTTP 验证。用户明确要求接入，并确认许可允许经原入口进行
+团队内部科研远程测试；本机现按该范围试用，未将其视为一般公开生产服务授权。
+源码、权重及扩展分别锁在
 `configs/lyra2-model-lock.json`、`lyra2-aux-model-lock.json` 和
 `lyra2-extensions-lock.json`，不能将下列组件统一按源码 Apache-2.0 处理：
 
@@ -21,8 +23,9 @@ Lyra 目前仅处于本地部署验证阶段，没有接入稳定公网服务。
 | FlashAttention / Transformer Engine / Eigen | 官方发行包，见扩展锁 | BSD-3-Clause / Apache-2.0 / MPL-2.0 |
 
 [NVIDIA 许可](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-internal-scientific-research-and-development-model-license/)
-授权限定在内部科研、非生产环境，并对部署、分发及公开展示另有限制。此次仅进行本地
-研究测试；团队远程或公网调用权限没有确认前，不将 Lyra 挂到现有 ngrok/Cloudflare。
+授权限定在内部科研、非生产环境，并对部署、分发及公开展示另有限制。用户已确认
+本次团队内部科研远程测试的许可，故复用现有入口；不扩展用途，也不由源码许可
+推断权重的一般分发或生产服务权限。
 原版权及各组件许可保留在忽略的官方 checkout / 数据盘下载中，不向项目提交权重。
 
 ## 已有 FlashWorld 系统

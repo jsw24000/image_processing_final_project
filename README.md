@@ -1,19 +1,22 @@
 # 穿越画境 · Image-to-3D 后端
 
-将一张已写实化的风景图交给 FlashWorld，生成可供 Web 端使用的 Gaussian 场景。
+将一张风景图交给 Lyra 2.0 DMD 或 FlashWorld，生成可供 Web 端使用的 Gaussian 场景。
 实现单 GPU Stage 2，并接入队友的图片校验透传、内部小波/边缘参考处理和外部
 写实化供应商适配器。前端在独立仓库开发，不含模型训练。
 已在 RTX PRO 6000 Blackwell 完成官方示例、自然风景、本地/公网真实 HTTP 测试、
 重启恢复和单 Worker 队列复用。实测数值与几何限制见 [验证报告](docs/VALIDATION_REPORT.md)。
 
-Lyra 2.0 DMD 已完成独立部署和真实 81/161 帧评测。这组山水的自由视角收益不足，
-本轮保留 FlashWorld 默认后端，Lyra 作为本地研究工具。完整结果见
+Lyra 2.0 DMD 已完成独立部署、真实 81/161 帧评测和真实 HTTP 全链路验证。
+这组山水的最终 GS 质量没有稳定超过 FlashWorld；用户在了解结论并确认许可后，
+明确要求通过原入口进行团队内部科研试用。本机服务因此选择 `lyra2_dmd`，
+保留 FlashWorld 回退。新部署的配置默认仍为 `flashworld`。完整结果见
 [迁移任务](docs/LYRA2_MIGRATION.md)与 [Lyra 验证报告](docs/LYRA2_VALIDATION_REPORT.md)。
 
 ```text
 Stage 1（后续协作）                  本仓库 Stage 2
 传统山水画 → 写实风景图 ──────> authenticated FastAPI → persistent queue
-                                                    → single GPU FlashWorld
+                                                    → single GPU model worker
+                                                      (Lyra DMD → video → GS / FlashWorld)
                                                     → SPZ / PLY / previews / metadata
 ```
 
@@ -43,7 +46,8 @@ python scripts/test_api.py --base-url http://127.0.0.1:8000 \
 ```
 
 下载前先核对挂载、权限和容量。若无专属目录，管理员的最小创建命令见
-[部署指南](docs/DEPLOYMENT.md)。权重约 55GB，环境和结果另需空间；均放在数据盘。
+[部署指南](docs/DEPLOYMENT.md)。上面是 FlashWorld 安装流程，权重约 55GB；
+Lyra 独立安装的主权重约 97GB，辅助权重、环境和结果另需空间。均放在数据盘。
 源码由固定 commit 的下载脚本管理，运行时离线复用权重，无需重复下载。
 
 ## API
@@ -60,7 +64,9 @@ python scripts/test_api.py --base-url http://127.0.0.1:8000 \
 
 除健康检查外的 `/api/*` 需 `X-API-Key`，凭证放在本地 `.env` 或可信应用服务器，
 不能写入公开网页前端代码。默认最多 3 个等待任务、1 个 GPU 推理；SQLite 持久化，
-子进程隔离模型加载/推理/导出，超时与错误后回收。上传、图像大小、CORS、磁盘保留期
+子进程隔离模型加载/推理/导出，超时与错误后回收整个所属进程组。服务端通过
+`WORLD_GENERATION_MODEL` 选择模型，前端不增加参数；任务入队时固定模型，历史任务
+不会随默认值变化。上传、图像大小、CORS、磁盘保留期
 均可配置。完整协议与错误码见 [API 文档](docs/API.md)。
 
 ```bash

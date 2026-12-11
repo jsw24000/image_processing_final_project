@@ -3,6 +3,21 @@ import time
 from pathlib import Path
 
 
+def descendant_worker(connection, settings):
+    """CPU ownership test only: create a child that ignores graceful termination."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    connection.recv()
+    child = subprocess.Popen([sys.executable, "-c",
+                              "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"])
+    (settings.data_root / "owned-pids.json").write_text(json.dumps([os.getpid(), child.pid]))
+    connection.send({"stage": "test_descendant_cleanup"})
+    time.sleep(60)
+
+
 def protocol_worker(connection, settings):
     while True:
         try:

@@ -58,6 +58,7 @@ def main():
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--image", type=Path)
     parser.add_argument("--job-id", help="Verify an existing completed job without generating again")
+    parser.add_argument("--expected-model", choices=["flashworld", "lyra2_dmd"])
     parser.add_argument("--key-file", type=Path, help="File containing only the API key (otherwise FLASHWORLD_API_KEY)")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--prompt", default="")
@@ -106,6 +107,8 @@ def main():
             response = client.get(base + f"/api/jobs/{job_id}", headers=headers)
             response.raise_for_status()
             job = response.json()
+            if args.expected_model is not None:
+                assert job["model"] == args.expected_model, "Job used an unexpected model"
             current = (job["status"], job["stage"])
             if current != last_stage:
                 print("State:", current, flush=True)
@@ -130,7 +133,9 @@ def main():
                     for block in response.iter_bytes(1024 * 1024):
                         stream.write(block)
             print("Downloaded", destination.name, destination.stat().st_size, flush=True)
-        result = {"job_id": job_id, "validation": verify_downloads(args.output),
+        if args.expected_model is not None:
+            assert json.loads((args.output / "metadata.json").read_text())["model"] == args.expected_model
+        result = {"job_id": job_id, "model": job["model"], "validation": verify_downloads(args.output),
                   "max_health_seconds_during_polling": max(health_latencies),
                   "client_seconds": time.monotonic() - start}
         (args.output / "client_result.json").write_text(json.dumps(result, indent=2))

@@ -110,7 +110,8 @@ async def generate(
         await image.close()
         await run_in_threadpool(normalize_image, source, normalized, settings)
         try:
-            job_id = await run_in_threadpool(request.app.state.manager.submit, normalized, prompt, seed, trajectory)
+            job_id = await run_in_threadpool(request.app.state.manager.submit, normalized, prompt, seed,
+                                            trajectory, source)
         except QueueFullError:
             raise HTTPException(429, "Generation queue is full; retry later", headers={"Retry-After": "30"}) from None
         except StorageFullError:
@@ -133,6 +134,7 @@ async def job_status(job_id: str, request: Request):
         assets = {label: f"/api/assets/{job_id}/{filename}" for label, filename in result["assets"].items()}
     code = row["error"]
     return JobStatus(job_id=job_id, status=row["status"], stage=row["stage"],
+                     model=json.loads(row["request"]).get("_model", "flashworld"),
                      created_at=row["created"], updated_at=row["updated"], assets=assets,
                      error={"code": code, "message": ERROR_MESSAGES.get(code, ERROR_MESSAGES["generation_failed"])} if code else None,
                      expired=bool(row["expired"]))

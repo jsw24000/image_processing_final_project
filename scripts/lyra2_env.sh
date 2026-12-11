@@ -7,9 +7,9 @@ if [[ -f "$PROJECT_ROOT/.env" ]]; then
   source "$PROJECT_ROOT/.env"
   set +a
 fi
-export FLASHWORLD_DATA_ROOT="${FLASHWORLD_DATA_ROOT:-/data/3dsm/image_processing_final_project}"
-export LYRA2_SOURCE="${LYRA2_SOURCE:-$PROJECT_ROOT/third_party/lyra/Lyra-2}"
-export LYRA2_ENV="${LYRA2_ENV:-$FLASHWORLD_DATA_ROOT/envs/lyra2}"
+export FLASHWORLD_DATA_ROOT="${LYRA2_STORAGE_ROOT:-${FLASHWORLD_DATA_ROOT:-/data/3dsm/image_processing_final_project}}"
+export LYRA2_SOURCE="${LYRA2_RUNTIME_SOURCE:-${LYRA2_SOURCE:-$PROJECT_ROOT/third_party/lyra/Lyra-2}}"
+export LYRA2_ENV="${LYRA2_RUNTIME_ENV:-${LYRA2_ENV:-$FLASHWORLD_DATA_ROOT/envs/lyra2}}"
 export LYRA2_MODELS="${LYRA2_MODELS:-$FLASHWORLD_DATA_ROOT/models/lyra2}"
 export LYRA2_MOGE_SOURCE="${LYRA2_MOGE_SOURCE:-$PROJECT_ROOT/third_party/lyra-deps/MoGe}"
 export HF_HOME="$FLASHWORLD_DATA_ROOT/cache/lyra2/huggingface"

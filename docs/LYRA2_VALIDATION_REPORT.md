@@ -1,8 +1,10 @@
 # Lyra 2.0 DMD 部署与验证记录
 
 记录日期：2026-12-11。**独立部署与官方/项目 81、161 帧真实 DMD→ViPE→DA3→GS
-评估已完成；自由视角收益不足，按 Goal 保留独立实验，未触发 B 阶段后端迁移。**
-稳定服务继续使用 FlashWorld。以下成功均有实际模型、读取器及渲染证据；安装、
+评估已完成；自由视角收益不足。初始决策是保留独立实验，用户随后明确追加接入及
+团队内部科研远程试用，并确认许可；兼容集成和真实 Lyra HTTP E2E 已通过。**
+当前试用选择 Lyra、保留 FlashWorld 回退；新增验收见末尾“追加内部科研服务接入”。
+中间的未迁移描述是初始阶段记录，不代表追加集成后的状态。以下成功均有实际模型、读取器及渲染证据；安装、
 下载和 CPU 协议测试本身不作为模型推理证据。
 
 ## 起始状态
@@ -560,7 +562,7 @@ Gaussian 预期深度取中位数 D，使用匹配的相对位移：左右各 0.
 704×480、161 帧及较大位移对照均已执行；本协议本身不能作为质量
 验收成功证据。
 
-## 许可与当前结论
+## 初始阶段许可边界与结论
 
 Lyra 代码 Apache-2.0，权重另适用 [NVIDIA 内部科研许可](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-internal-scientific-research-and-development-model-license/)。
 仅进行内部、非生产的本地研究准备，不将 Lyra 接入现有公网隧道。DA3 权重为
@@ -573,5 +575,86 @@ CC-BY-NC-SA-4.0；这与所选历史 HF snapshot 的 MIT 元数据有差异，�
 只导入所需 v1 模型及固定 utils3d，不安装新版本 UI/训练栈。权重使用继续限于内部
 非商业研究，分发/服务权限不得由源码许可推断。
 
-**本轮结论：独立部署与实际完整推理成功，自由视角收益不足，继续使用 FlashWorld。**
+**初始结论：独立部署与实际完整推理成功，自由视角收益不足，继续使用 FlashWorld。**
 后端迁移的质量条件未触发；以后若有新的应用收益证据，再重新开展 B 阶段。
+
+## 追加内部科研服务接入（用户明确要求）
+
+用户随后要求对中断任务收尾、比较实际收益、接入 Lyra 并启动服务，且明确确认
+“经现有入口进行团队内部科研远程测试；我确认已核实许可允许此用途”。据此追加
+可回退的科研试用集成。该授权不等于质量门槛通过，也不推导普遍公开生产服务权限。
+
+新增服务端 WORLD_GENERATION_MODEL 选择、惰性 Factory 和 Lyra2Adapter，前端不添加
+模型参数。模型入队时写入 SQLite 请求 JSON，旧请求缺失字段时仍解释为 FlashWorld。
+保持 Stage 1、Key、队列/时限、状态机、下载允许清单和历史任务；API 不导入 CUDA。
+Lyra 在独立解释器依次执行 GPU MoGe、DMD 视频、ViPE/DA3、标准 PLY/SPZ 导出。
+Worker 建立专属进程组，所有 CLI 后代继承；超时、关闭和 API 意外退出均回收所属组，
+不修改其他进程。模型切换更换 Worker，避免 FlashWorld CUDA 上下文与 Lyra 同时存在。
+
+### 真实 Lyra HTTP E2E
+
+命令为 `bash scripts/test_lyra2_http.sh <已有项目写实图> <新测试目录>`，使用独立
+8001 API 和测试数据库，复用原数据盘权重；测试时协调停止本项目主 API，退出恢复。
+不调用收费 Stage 1。测试目录为数据盘 `assets/lyra2-http-integration-20261211`，
+真实任务 ID 为 `8004647e5c4740a38dd12929a09334f8`。
+
+| 项目 | 实测结果 |
+|---|---|
+| HTTP 流程 | 真实上传→入队→实际阶段→completed→8 个资产完整下载 |
+| 模型/参数 | lyra2_dmd，seed 42，orbit 30°，161×480×704，DMD 每次 4 步 |
+| CPU 限制 | affinity [127]，库线程 1，nice 10；全部模型后代同属 Worker 进程组 |
+| 生成编排耗时 | 360.801 s，含深度/准备/视频/重建/导出/结果封装 |
+| 视频 / 重建 / 导出验证 | 211.288 / 108.742 / 22.582 s（编排总耗时的子项） |
+| 客户端总耗时 | 376.147 s，含轮询、完整下载与读取校验 |
+| 采样 GPU 峰值 | 78175535104 bytes，约 72.81 GiB；重建 49689919488 bytes |
+| 采样进程树 RSS 峰值 | 21100650496 bytes，约 19.65 GiB |
+| 最终场景 | 9461760 GS，SH0；PLY 643400097 bytes，SPZ v3 153922417 bytes |
+| 格式与传输 | PLY reader、完整 SPZ reader/CRC、全部字节数与 SHA256 均通过 |
+| HTTP 健康响应 | 生成期间采样最大 0.00925 s，不是外部网络延迟 |
+
+标准下载 preview.mp4 和 view_*.png 来自最终 PLY Gaussian 渲染，绝不使用 DMD 观测
+代替 GS 质量。原始上传、DMD 视频、条件相机、重建相机及运行记录保存在私有任务目录。
+兼容 camera.generation_input_c2w_exported 字段使用导出 GS 首个重建相机（OpenGL C2W），
+不是 DMD 条件相机；metadata 标注来源和已知导出变换，未知米制尺度、物理朝向、
+真实照片标定与生成→重建变换保持 null。
+
+### FlashWorld 回退回归
+
+新增 Worker 生命周期后另执行一次真实 FlashWorld HTTP 回归，复用同一已有写实图，
+没有调用图片供应商。正式数据目录真实新任务 `cfc070f864ba4e469a7da8bd1d146936`
+已 completed，模型归属 flashworld，4055040 GS；客户端完整校验约 148.226 s（冷启动、
+单逻辑 CPU，不能与早期无限核 warm 耗时直接作模型速度比）。PLY 665027567 bytes、
+SPZ 67915045 bytes，全部 8 个资产下载、PLY/SPZ reader、CRC、大小/SHA256 验证通过；
+生成期间 health 采样最大 0.03325 s。结果在 assets/lyra2-flash-rollback-http。
+其中模型冷加载 89.734 s，实际生成/预览/导出验证 36.647 s，推理及视频子项 18.193 s。
+FlashWorld 可以在同一 Worker 复用热模型，Lyra 当前按任务冷启动，二者成本应分别报告。
+
+新增 CPU 覆盖模型枚举/工厂、入队模型持久化、旧任务模型、原始字节留存、可信任务
+路径/独立环境、CLI 参数边界，以及真实后代进程在超时、关闭、API SIGKILL 后回收，
+同时保持无关哨兵进程存活。全套 66 项通过；这些 CPU 测试不能替代上述真实生成。
+切换前还实际检查了 `.env` 字符串配置：Pydantic 的整数 Literal 不自动将 "161" 转为
+整数，因此增加严格的 81/161 环境值转换并覆盖两种值；再次全套 66 项通过。
+
+最终质量判断沿用实测：Lyra 提供 DMD 观测视频、更长的多视角轨迹及完整重建证据，
+161 帧改善部分方向；最终 GS 仍有重影、薄片、空洞与拉伸。点数更多、文件更大并不
+证明几何更准。本次启用是为让团队直接比较体验，不宣称优于 FlashWorld。
+
+### 服务切换与最终核对
+
+在队列为空时，仅更新私有 `.env` 的模型、帧数、分辨率并重启本项目 API；旧配置
+备份留在数据盘 config 下。其余配置值逐项核对不变，mode 600，原 ngrok 未重启且
+入口摘要与原记录相同。原 35 条 SQLite 任务 ID/状态/过期标记全部保留，另有上述
+真实 FlashWorld 回归任务，共 36 条；隔离 Lyra 测试数据库没有导入正式历史。
+
+2026-12-11 23:44（Asia/Shanghai）本地及经原 ngrok 的实际只读检查：health 200、
+model=lyra2_dmd、supervisor_alive=true、worker idle、queued/running=0；错误 Key 401。
+原 FlashWorld 任务及元数据 200、元数据逐字节一致，SPZ bytes 0–4095 返回 206 且
+内容匹配；新回归任务的 FlashWorld 归属也保持。没有为公网检查再生成或调用收费
+写实化。API/ngrok 两个所属会话运行，GPU 无遗留模型推理进程、仅约 15 MiB。
+私密核对文件为 `assets/lyra2_validation/service-after-lyra-trial-activation.json`，不提交 Git。
+
+此处的 Lyra 真实全链路是本机 8001 隔离 HTTP 测试；切换后的原公网入口完成健康、
+鉴权和历史资产只读检查，未额外重复完整生成。外部独立机器的上传及 viewer 验收
+由用户接续测试。空闲 model_ready=false 是按任务释放 CUDA 的预期状态。
+后续若要回退，修改 WORLD_GENERATION_MODEL=flashworld，空闲时重启 API；不要同时
+启动独立评测和服务任务。启动/停止/日志命令及受限下载复现见 DEPLOYMENT.md。

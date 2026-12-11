@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 
 from backend.services.asset_manager import sha256_file
 from scripts.download_lyra2_models import check_storage
+from scripts.lyra2_paths import allowed_output
 
 
 def build_trajectory(preset: str, frames: int, depth_scale: float, intrinsics: np.ndarray,
@@ -86,6 +87,7 @@ def main():
     parser.add_argument("--trajectory", choices=["landscape", "lateral", "forward", "orbit"],
                         default="landscape")
     parser.add_argument("--frames", type=int, default=81)
+    parser.add_argument("--api-job-root", type=Path)
     parser.add_argument("--resolution", choices=["480,832", "480,704"], default="480,832")
     parser.add_argument("--orbit-degrees", type=int, choices=[15, 30], default=15)
     depth = parser.add_mutually_exclusive_group(required=True)
@@ -96,7 +98,7 @@ def main():
     args = parser.parse_args()
     root = Path(os.environ.get("FLASHWORLD_DATA_ROOT", "/data/3dsm/image_processing_final_project")).resolve()
     output = args.output.expanduser().resolve()
-    if not output.is_relative_to(root / "assets/lyra2_validation"):
+    if not allowed_output(output, root, args.api_job_root, "lyra-inputs"):
         parser.error("Evaluation inputs must be under the project's data-root assets/lyra2_validation")
     check_storage(root, 100 * 1024**2)
     height, width = [int(value) for value in args.resolution.split(",")]

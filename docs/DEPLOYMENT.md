@@ -1,11 +1,12 @@
 # 部署与运维
 
-## Lyra 2.0 独立实验（评估后保留 FlashWorld）
+## Lyra 2.0 内部科研试用及独立实验
 
 以 [迁移任务](LYRA2_MIGRATION.md)及 [Lyra 验证报告](LYRA2_VALIDATION_REPORT.md)为准。
-本机真实 81/161 帧完整链路已通过，但自由视角收益不足，未触发后端迁移。下面是
-独立研究工具，不提供生产模型切换开关。安装完成本身不能作为真实生成成功证据。
-FlashWorld 的环境、数据库、公网入口和 Stage 1 不随此流程切换。
+本机真实 81/161 帧完整链路及独立目录的真实 HTTP E2E 已通过，但自由视角收益不足。
+用户后续明确要求接入，并确认许可允许经现有入口进行团队内部科研远程测试。
+本机服务现选择 Lyra，保留 FlashWorld 环境及回退；不是质量验收通过的声明。
+下面先列独立安装/评测工具，服务切换见本节末尾。安装完成不能作为真实生成证据。
 
 大文件通道通过私密 `LYRA2_DOWNLOAD_PROXY` 环境变量设置，值由实际网络环境提供，
 不写入公开文档。它只影响当前进程，并同时覆盖大小写代理变量。先实查数据盘与 GPU。
@@ -74,8 +75,8 @@ tail -f "$FLASHWORLD_DATA_ROOT/logs/lyra2-evaluation-console.log"
 tmux send-keys -t painting-world-lyra2-eval C-c
 ```
 
-本轮没有将 Lyra 接入 API，FlashWorld 无需改模型配置即可继续服务。若机器重启或
-实验异常退出，恢复方式如下；必须看到本地健康成功，再启动原 ngrok，避免启动竞态：
+若机器重启或实验异常退出，恢复方式如下；按 `.env` 中的模型选择恢复 API，
+必须看到本地健康成功，再启动原 ngrok，避免启动竞态：
 
 ```bash
 source scripts/runtime_env.sh
@@ -104,8 +105,48 @@ python scripts/render_lyra2_comparison.py --scene-dir /path/to/evaluation-case \
 GS 视频；PLY/SPZ 的一致性不能证明重建几何正确。`compose_lyra2_evidence.py` 从真实
 输出组成标注图，不运行模型。工具的完成状态与质量结论见验证报告。
 
-这是独立评测工具，不是生产 Lyra Adapter。质量门槛未通过，本轮不接入兼容 API。
-实验结束按原有服务脚本恢复 FlashWorld；没有修改服务默认模型的命令。
+上述命令是独立评测工具；API 集成另外经过真实 HTTP 验证，不能把评测命令当作服务。
+
+### 服务端模型选择与回退
+
+在私有 `.env` 设置以下内容（不要重复设置同一个变量），保持 mode 600：
+
+```dotenv
+WORLD_GENERATION_MODEL=lyra2_dmd
+LYRA2_FRAMES=161
+LYRA2_RESOLUTION=480,704
+```
+
+新部署默认仍是 `flashworld`。Lyra 需要上述独立环境、干净固定源码及三个匹配 manifest；
+运行时完全离线。默认模型目录与任务目录均使用原 `FLASHWORLD_DATA_ROOT`。
+仅在隔离 HTTP 测试时用 `LYRA2_DATA_ROOT` 指定原模型存储根、另用其子目录存放测试任务。
+不复制权重，不允许模型或任务静默落到系统盘。
+
+确认 health 的 queued/running 均为 0、worker idle 后执行：
+
+```bash
+bash scripts/services.sh restart api
+curl --noproxy '*' --fail http://127.0.0.1:8000/api/health
+```
+
+health 的 model 应为 lyra2_dmd；空闲 model_ready=false 正常。原 API Key、入口、
+Stage 1、数据库和资产路径保持兼容。已有 ngrok 无需重启。帧数 161、704×480 的
+单核真实 HTTP 测试约 376 秒（含下载验证），SPZ 约 154 MB；客户端持续轮询，不重发。
+队列仍仅串行运行一项 GPU 任务。预览来自最终 GS，观测视频留在私有任务目录。
+
+回退时将 `.env` 中 WORLD_GENERATION_MODEL 改为 flashworld，队列空闲后按上面方式
+重启 API，并检查 health.model。已入队任务使用其持久化模型，历史模型归属不会变化。
+不能在失败时静默回退并将结果标为 Lyra。
+
+集成验证工具会检查空闲及 GPU 所有权，暂时停止原 API，在 8001 上运行隔离 Lyra API，
+退出恢复原服务；测试期间原公网入口会短暂不可用。仅在集成改动需要验证时运行：
+
+```bash
+bash scripts/test_lyra2_http.sh /path/to/landscape.png \
+  "$FLASHWORLD_DATA_ROOT/assets/lyra2-http-new"
+```
+
+不要为查看已有结果再次生成。已完成任务可以使用 test_api.py --job-id 重新下载验证。
 
 ## 已检测主机
 

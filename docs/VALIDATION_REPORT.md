@@ -1,8 +1,9 @@
 # 实测验证报告
 
 2026-12-11 补充：Lyra 2.0 DMD 已完成独立部署、官方示例与项目 81/161 帧真实
-视频→GS 评测，单核项目任务约 319/340 秒。自由视角对照未证明足够收益，因此
-保留本报告所述 FlashWorld 后端、Stage 1 和原 API；没有启用 Lyra 公网服务。
+视频→GS 评测，单核项目任务约 319/340 秒。自由视角对照未证明足够收益；用户随后
+明确要求并确认许可，追加经原入口的团队内部科研试用。Lyra 真实 HTTP E2E 及
+FlashWorld 真实回退回归均通过，当前服务选择 Lyra；保留 Stage 1、原 API 与历史资产。
 详细版本、命令、耗时、显存、资产、失败记录和验收决定见
 [LYRA2_VALIDATION_REPORT.md](LYRA2_VALIDATION_REPORT.md)。以下为原 FlashWorld 历史验收。
 

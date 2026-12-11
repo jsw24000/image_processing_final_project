@@ -18,6 +18,10 @@ class GenerationRequest:
 
 
 class WorldGenerator(ABC):
+    @property
+    def is_loaded(self) -> bool:
+        return False
+
     @abstractmethod
     def load(self) -> None: ...
 
