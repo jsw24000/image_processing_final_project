@@ -18,6 +18,11 @@ Lyra 2.0 DMD 已完成独立部署、真实 81/161 帧评测和真实 HTTP 全�
 完整 360° 重建；笔记本 FPS 需本地验证。前端交接见
 [给笔记本 Codex 的 prompt](docs/FRONTEND_CODEX_PROMPT.md)。
 
+随后排查方图长条伪影：旧横幅输入处理在两侧各复制 112 像素。本机改用受限 auto
+尺寸，方图为 512×512，横幅沿用 704×480。另提供单次请求 lookback 实验预设
+（481 帧、前进并回转 180°、128 个重建视图）；普通请求仍默认 90° 环绕。
+它不保证建筑背面或完整全景，实际 HTTP、恢复记录及侧后方检查见 Lyra 验证报告末尾。
+
 ```text
 Stage 1（后续协作）                  本仓库 Stage 2
 传统山水画 → 写实风景图 ──────> authenticated FastAPI → persistent queue

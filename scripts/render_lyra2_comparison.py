@@ -52,6 +52,8 @@ def main():
                         help="Optional common render FOV for cross-model comparisons; not camera calibration")
     parser.add_argument("--extended-views", action="store_true",
                         help="Also inspect 0.30D lateral, 0.50D forward and translated 25 degree side views")
+    parser.add_argument("--coverage-views", action="store_true",
+                        help="Also inspect a 90-degree side orbit, 180-degree rear orbit and forward lookback")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     require_lyra2_environment()
@@ -167,6 +169,11 @@ def main():
                 offsets.update(wide_left=(-.30, 0, 0), wide_right=(.30, 0, 0),
                                deep_forward=(0, .50, 0), side_left=(-.35, .10, 25),
                                side_right=(.35, .10, -25))
+            if args.coverage_views:
+                # These probes orbit a rendered-depth point, not a semantic object.
+                # They may be outside observed/collision-free space; no ground truth is implied.
+                offsets.update(orbit_side=(1., 1., -90), orbit_rear=(0, 2., 180),
+                               lookback=(0, .6, 180))
             for name, (x, z, yaw_degrees) in offsets.items():
                 yaw = math.radians(yaw_degrees)
                 relative = np.array([[math.cos(yaw), 0, math.sin(yaw), x * depth_scale],
@@ -202,6 +209,7 @@ def main():
               "source_resolution_wh": [native_width, native_height],
               "common_render_horizontal_fov_degrees": args.horizontal_fov,
               "extended_view_checks": args.extended_views,
+              "coverage_view_checks": args.coverage_views,
               "resolution_wh": [args.width, args.height], "background": "white",
               "median_rendered_depth": depth_scale, "metric_scale": None,
               "native_reference_render_consistency": reference_consistency,

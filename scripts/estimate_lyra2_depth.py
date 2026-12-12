@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
-    parser.add_argument("--resolution", choices=["480,832", "480,704"], default="480,832")
+    parser.add_argument("--resolution", choices=["480,832", "480,704", "512,512"], default="480,832")
     parser.add_argument("--api-job-root", type=Path)
     args = parser.parse_args()
     require_lyra2_environment()

@@ -54,16 +54,23 @@ multipart/form-data：
 | image | 文件，必填 | 真实 JPEG/PNG 内容，MIME image/jpeg 或 image/png；≤10MiB，最短边≥64，≤24M 像素；不接受动画 |
 | prompt | string | 空字符串；≤2000 字符，描述实际风景 |
 | seed | integer | 42，范围 0…4294967295 |
-| trajectory | enum | landscape / lateral / forward / orbit；省略时使用模型的服务端默认值，新配置默认为 landscape |
+| trajectory | enum | landscape / lateral / forward / orbit；Lyra 另支持 lookback；省略时使用模型的服务端默认值 |
 
 输入会应用 EXIF 方向、移除元数据并转 RGB PNG；原始上传字节另存于私有任务目录。
-FlashWorld 再中心裁剪/缩放至 704×480；Lyra 默认等比缩放并边缘填充至 704×480，
-保留完整构图，新配置默认生成 161 帧。本机在 2026-12-12 已验证并选择 321 帧、
-90° 环绕的较低点数科研试用配置；具体设置以任务 metadata 为准。
+FlashWorld 再中心裁剪/缩放至 704×480；新部署的 Lyra 基线等比缩放并边缘填充至
+704×480、生成 161 帧。本机在 2026-12-12 选择 321 帧、90° 环绕、auto 尺寸的科研
+试用配置，方图为 512×512；具体设置以任务 metadata 为准。
 模型和帧数由服务端配置，不能在上传时指定。
 Lyra 另有受限的服务端探索角度、重建视图数与 GS 下采样参数，实际设置记录在每个
-任务的 metadata.parameters；不可从前端传任意上游参数。显式 trajectory 始终优先，
+任务的 metadata.parameters（含实际分辨率、DA3 process_res）；不可从前端传任意上游参数。显式 trajectory 始终优先，
 省略时 Lyra 使用 LYRA2_DEFAULT_TRAJECTORY，FlashWorld 仍使用 landscape。
+LYRA2_RESOLUTION=auto 会在既有 704×480 与方形 512×512 中选择填充较少的形状，
+实际尺寸与填充仍记录在 metadata。它不能保证所有长宽比均无人工边缘。
+
+Lyra 的实验 lookback 预设固定采用 481 帧、128 个重建观察、GS 下采样 4；沿初始
+方向前进 0.6 个名义深度，同时平滑转向 180°。这是回看已有位置，不等于绕到每个
+物体背后；没有碰撞检查。该预设只对单次请求生效，不替换默认 90° 环绕。
+FlashWorld 请求 lookback 返回 422。实际效果与已执行记录见 Lyra 验证报告。
 输入应已完成写实化，不执行山水画转照片。
 
 成功立即返回 202：`{"job_id":"32位小写十六进制ID","status":"queued"}`。

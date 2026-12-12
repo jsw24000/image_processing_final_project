@@ -13,6 +13,22 @@ STAGES = {"preprocessing", "loading_model", "video_generation", "pose_estimation
           "gaussian_reconstruction", "exporting", "validating"}
 
 
+def resolve_resolution(configured: str, image_path: Path) -> str:
+    """Use tested bounded shapes; near-square inputs should not invent wide edge bands."""
+    if configured != "auto":
+        return configured
+    from PIL import Image
+
+    with Image.open(image_path) as image:
+        width, height = image.size
+    # Keep the existing landscape profile. The square profile is evaluated separately;
+    # this policy does not claim support for arbitrary aspect ratios or resolutions.
+    candidates = [(480, 704), (512, 512)]
+    h, w = max(candidates, key=lambda hw: min(hw[1] / width, hw[0] / height) ** 2
+               * width * height / (hw[0] * hw[1]))
+    return f"{h},{w}"
+
+
 class Lyra2Adapter(WorldGenerator):
     def __init__(self, settings):
         self.settings = settings
@@ -42,14 +58,17 @@ class Lyra2Adapter(WorldGenerator):
         job = request.output_dir.parent.resolve()
         if job.parent != self.settings.jobs_dir or request.output_dir != job / "output":
             raise ValueError("Unexpected Lyra job directory")
+        lookback = request.trajectory == "lookback"
         spec = job / "lyra-request.json"
         spec.write_text(json.dumps({"image": str(request.image_path), "seed": request.seed,
                                    "prompt": request.prompt, "trajectory": request.trajectory,
-                                   "frames": self.settings.lyra_frames,
-                                   "resolution": self.settings.lyra_resolution,
+                                   "frames": 481 if lookback else self.settings.lyra_frames,
+                                   "resolution": resolve_resolution(self.settings.lyra_resolution, request.image_path),
+                                   "resolution_policy": self.settings.lyra_resolution,
                                    "orbit_degrees": self.settings.lyra_orbit_degrees,
-                                   "gs_down_ratio": self.settings.lyra_gs_down_ratio,
-                                   "da3_max_frames": self.settings.lyra_da3_max_frames}) + "\n")
+                                   "gs_down_ratio": 4 if lookback else self.settings.lyra_gs_down_ratio,
+                                   "da3_max_frames": 128 if lookback else self.settings.lyra_da3_max_frames,
+                                   "profile": "lookback_481" if lookback else "service"}) + "\n")
         spec.chmod(0o600)
         progress = job / "lyra-progress.json"
         environment = {**os.environ, "LYRA2_STORAGE_ROOT": str(self.storage),

@@ -90,12 +90,14 @@ async def generate(
     image: Annotated[UploadFile, File(description="Single photorealistic JPEG/PNG landscape")],
     prompt: Annotated[str, Form(max_length=2000, description="Optional scene description")] = "",
     seed: Annotated[int, Form(ge=0, le=2**32 - 1, description="Seed for upstream PyTorch/NumPy RNG")] = 42,
-    trajectory: Annotated[Literal["landscape", "lateral", "forward", "orbit"] | None,
+    trajectory: Annotated[Literal["landscape", "lateral", "forward", "orbit", "lookback"] | None,
                           Form(description="Bounded camera preset; omitted uses the server model default")] = None,
 ):
     settings = request.app.state.settings
     if trajectory is None:
         trajectory = settings.lyra_default_trajectory if settings.world_generation_model == "lyra2_dmd" else "landscape"
+    if trajectory == "lookback" and settings.world_generation_model != "lyra2_dmd":
+        raise HTTPException(422, "The lookback preset requires the Lyra research backend")
     if image.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(415, "Use image/jpeg or image/png")
     temporary_dir = settings.data_root / "cache/uploads"

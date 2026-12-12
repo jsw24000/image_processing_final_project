@@ -7,7 +7,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 VIEWS = ("input", "left", "right", "forward", "backward", "combined")
-EXTENDED_VIEWS = ("wide_left", "wide_right", "deep_forward", "side_left", "side_right")
+EXTENDED_VIEWS = ("wide_left", "wide_right", "deep_forward", "side_left", "side_right",
+                  "orbit_side", "orbit_rear", "lookback")
 
 
 def sheet(rows, columns, output):

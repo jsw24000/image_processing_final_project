@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+from dataclasses import replace
 
 import psutil
 import pytest
@@ -14,7 +15,7 @@ from pydantic import ValidationError
 from backend.services.job_manager import JobManager
 from backend.services.world_generation.base import GenerationRequest
 from backend.services.world_generation.factory import create_generator
-from backend.services.world_generation.lyra2 import Lyra2Adapter
+from backend.services.world_generation.lyra2 import Lyra2Adapter, resolve_resolution
 from scripts.lyra2_paths import allowed_output
 from tests.helpers import descendant_worker
 from tests.test_api import HEADERS, image_bytes, make_app, make_settings, submit, wait_for
@@ -73,10 +74,38 @@ def test_wide_light_parameters_and_default_trajectory(tmp_path, monkeypatch):
     with TestClient(make_app(settings)) as client:
         job = submit(client).json()["job_id"]
         assert json.loads(client.app.state.manager.get(job)["request"])["trajectory"] == "landscape"
+        invalid = submit(client, trajectory="lookback")
+        assert invalid.status_code == 422
+    settings.world_generation_model = "lyra2_dmd"
+    settings.lyra_default_trajectory = "lookback"
+    with TestClient(make_app(settings)) as client:
+        job = submit(client).json()["job_id"]
+        assert json.loads(client.app.state.manager.get(job)["request"])["trajectory"] == "lookback"
     for field, value in (("lyra_frames", 322), ("lyra_orbit_degrees", 360),
                          ("lyra_gs_down_ratio", 8), ("lyra_da3_max_frames", 1024)):
         with pytest.raises(ValidationError):
             make_settings(tmp_path, **{field: value})
+
+
+def test_square_auto_resolution_removes_replicated_columns_and_keeps_landscape(tmp_path, monkeypatch):
+    from scripts.prepare_lyra2_inputs import prepare_image
+
+    square = tmp_path / "square.png"
+    square.write_bytes(image_bytes((800, 800)))
+    landscape = tmp_path / "landscape.png"
+    landscape.write_bytes(image_bytes((1024, 688)))
+    assert resolve_resolution("auto", square) == "512,512"
+    assert resolve_resolution("auto", landscape) == "480,704"
+    assert resolve_resolution("480,832", square) == "480,832"
+    _, _, old, _ = prepare_image(square, width=704, height=480)
+    _, _, fixed, _ = prepare_image(square, width=512, height=512)
+    assert old["padding_ltrb"] == [112, 0, 112, 0]
+    assert fixed["padding_ltrb"] == [0, 0, 0, 0]
+    assert fixed["crop_xyxy"] == [0, 0, 800, 800]
+    monkeypatch.setenv("LYRA2_FRAMES", "481")
+    monkeypatch.setenv("LYRA2_RESOLUTION", "auto")
+    assert make_settings(tmp_path).lyra_frames == 481
+    assert make_settings(tmp_path).lyra_resolution == "auto"
 
 
 def test_model_snapshot_old_jobs_and_original_bytes(tmp_path):
@@ -184,6 +213,7 @@ def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
                              lyra_gs_down_ratio=4, lyra_da3_max_frames=64)
     job = settings.jobs_dir / ("b" * 32)
     job.mkdir(parents=True)
+    (job / "upload.png").write_bytes(image_bytes())
     (job / "lyra-result.json").write_text(json.dumps({"model": "lyra2_dmd", "assets": {}, "metrics": {}}))
     calls = []
 
@@ -210,3 +240,6 @@ def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
     assert spec["seed"] == 123 and spec["trajectory"] == "orbit" and spec["frames"] == 321
     assert (spec["orbit_degrees"], spec["gs_down_ratio"], spec["da3_max_frames"]) == (90, 4, 64)
     assert (job / "lyra-request.json").stat().st_mode & 0o777 == 0o600
+    adapter.generate(replace(request, trajectory="lookback"), lambda value: None)
+    spec = json.loads((job / "lyra-request.json").read_text())
+    assert (spec["frames"], spec["da3_max_frames"], spec["gs_down_ratio"], spec["profile"]) == (481, 128, 4, "lookback_481")

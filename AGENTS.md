@@ -166,12 +166,19 @@ WORLD_GENERATION_MODEL selects flashworld or lyra2_dmd on the server; persist it
 at enqueue and interpret legacy requests as FlashWorld. CLI descendants stay in
 the exclusive worker process group and must be cleaned on failure or parent death.
 For the user's coverage and browser-performance experiments, bounded Lyra controls
-include 81/161/321 frames, 15/30/60/90/180 degree orbits, GS down-ratio 2/4 and
+include 81/161/321/481 frames, 15/30/60/90/180 degree orbits, GS down-ratio 2/4 and
 32/64/128 uniformly sampled reconstruction views. Read the current validation report
 before claiming a preset was executed. Reduced point count does not prove better
 geometry or a measured laptop FPS gain. Keep per-job actual settings in metadata.
 An omitted trajectory may use LYRA2_DEFAULT_TRAJECTORY; an explicit trajectory
 always wins and the FlashWorld omitted default remains landscape.
+The auto resolution policy chooses only 512x512 or 704x480 to reduce replicated
+bands on square inputs; it does not guarantee zero padding for every aspect ratio.
+The Lyra-only lookback preset moves forward 0.6 nominal depths while turning 180
+degrees, with fixed 481 frames, 128 reconstruction views and GS down-ratio 4.
+It is an experimental camera condition, not collision-checked navigation
+or proof of complete rear geometry. Preserve generation and estimated cameras as
+separate artifacts and report their discrepancies rather than forcing agreement.
 Use fixed-revision weights and offline inference. The condition trajectory (OpenCV
 W2C) and the reconstructed scene's estimated cameras are distinct artifacts.
 Do not reuse FlashWorld OpenGL camera arrays or its tensor exporter for Lyra.

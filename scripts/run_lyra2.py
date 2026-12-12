@@ -17,6 +17,12 @@ from scripts.lyra2_resources import limit_lyra2_cpu
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def da3_process_resolution(resolution_hw: list[int]) -> int:
+    # Square DA3 inputs round to this size. It must fit both the 14-pixel
+    # transformer patches and the four-pixel Gaussian depth/feature grids.
+    return 504 if resolution_hw == [512, 512] else 518
+
+
 def require_lyra2_environment():
     root = Path(os.environ.get("FLASHWORLD_DATA_ROOT", "/data/3dsm/image_processing_final_project"))
     expected = Path(os.environ.get("LYRA2_ENV", root / "envs/lyra2")).resolve()
@@ -188,7 +194,7 @@ def main():
     resolution_hw = [480, 832]
     if args.inputs and preparation.is_file():
         resolution_hw = list(reversed(json.loads(preparation.read_text())["preprocessing"]["output_size"]))
-        if resolution_hw not in ([480, 832], [480, 704]):
+        if resolution_hw not in ([480, 832], [480, 704], [512, 512]):
             raise ValueError("Unsupported evaluation resolution")
     sources = list(input_dir.glob("source_image.*")) if args.inputs else []
     if len(sources) > 1:
@@ -251,7 +257,8 @@ def main():
                 "frames": args.frames, "seed": args.seed, "offload": args.offload, "pose_scale": pose_scale,
                 "resolution_hw": resolution_hw,
                 "reconstruction_parameters": {"gs_down_ratio": args.gs_down_ratio,
-                                              "da3_max_frames": args.da3_max_frames},
+                                              "da3_max_frames": args.da3_max_frames,
+                                              "da3_process_res": da3_process_resolution(resolution_hw)},
                 "official_example": args.official_example, "stages": {}}
     if args.stage == "reconstruction":
         metadata["reconstruction_resumed"] = True
@@ -295,7 +302,8 @@ def main():
                        "--input_video_path", str(video), "--output_dir", str(reconstruction),
                        "--da3_model_path_custom", str(work / "checkpoints/recon/model.pt"),
                        "--gs_down_ratio", str(args.gs_down_ratio),
-                       "--da3_max_frames", str(args.da3_max_frames)]
+                       "--da3_max_frames", str(args.da3_max_frames),
+                       "--da3_process_res", str(da3_process_resolution(resolution_hw))]
             metadata["stages"]["reconstruction"] = run_stage(
                 command, work, output / "reconstruction.log", args.timeout,
                 isolated_group=args.api_job_root is None)

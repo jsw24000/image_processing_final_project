@@ -3,6 +3,16 @@ import pytest
 from PIL import Image
 
 from scripts.prepare_lyra2_inputs import build_trajectory, prepare_image
+from scripts.run_lyra2 import da3_process_resolution
+
+
+def test_square_reconstruction_depth_and_feature_grids_match():
+    square = da3_process_resolution([512, 512])
+    assert square % 14 == 0
+    assert len(range(0, square, 4)) == square // 4
+    # The old default has one more strided depth sample than pooled features.
+    assert len(range(0, 518, 4)) != 518 // 4
+    assert da3_process_resolution([480, 704]) == 518
 
 
 @pytest.mark.parametrize("degrees", [60, 90, 180])
@@ -30,6 +40,16 @@ def test_larger_bounded_orbit_has_real_translation_and_keeps_scene_center():
     assert c2w[-1, 0, 3] == pytest.approx(2.)
     with pytest.raises(ValueError):
         build_trajectory("orbit", 161, 4., np.eye(3), orbit_degrees=360)
+
+
+def test_lookback_is_smooth_translation_with_a_rear_facing_end():
+    w2c, _ = build_trajectory("lookback", 481, 2., np.eye(3))
+    c2w = np.linalg.inv(w2c)
+    np.testing.assert_allclose(w2c[0], np.eye(4), atol=1e-6)
+    np.testing.assert_allclose(c2w[-1, :3, 3], [0, 0, 1.2], atol=1e-6)
+    np.testing.assert_allclose(c2w[-1, :3, 2], [0, 0, -1], atol=1e-6)
+    np.testing.assert_allclose(np.linalg.det(c2w[:, :3, :3]), 1, atol=1e-6)
+    assert np.max(np.linalg.norm(np.diff(c2w[:, :3, 3], axis=0), axis=1)) < .005
 
 
 @pytest.mark.parametrize("preset", ["landscape", "lateral", "forward", "orbit"])

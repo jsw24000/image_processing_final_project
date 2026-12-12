@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--prompt", default="")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--trajectory", choices=["landscape", "lateral", "forward", "orbit"], default="landscape")
+    parser.add_argument("--trajectory", choices=["landscape", "lateral", "forward", "orbit", "lookback"], default="landscape")
     parser.add_argument("--poll-seconds", type=float, default=3)
     parser.add_argument("--timeout", type=float, default=3600)
     parser.add_argument("--trust-env", action="store_true", help="Use existing HTTP(S)_PROXY settings")

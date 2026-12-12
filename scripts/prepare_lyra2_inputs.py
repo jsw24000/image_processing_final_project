@@ -21,7 +21,7 @@ def build_trajectory(preset: str, frames: int, depth_scale: float, intrinsics: n
         raise ValueError("Lyra frame count must have the form 1 + 80k, k >= 1")
     if not math.isfinite(depth_scale) or depth_scale <= 0:
         raise ValueError("A finite positive nominal scene depth is required")
-    if preset not in {"landscape", "lateral", "forward", "orbit"}:
+    if preset not in {"landscape", "lateral", "forward", "orbit", "lookback"}:
         raise ValueError("Unknown bounded trajectory preset")
     if orbit_degrees not in {15, 30, 60, 90, 180}:
         raise ValueError("Use a bounded 15, 30, 60, 90 or 180 degree evaluation orbit")
@@ -36,6 +36,11 @@ def build_trajectory(preset: str, frames: int, depth_scale: float, intrinsics: n
         x = 0.25 * depth_scale * np.sin(math.pi * progress / 2)
         z = 0.30 * depth_scale * progress
         yaw = -math.radians(12) * progress
+    elif preset == "lookback":
+        # Follow a bounded central corridor, rather than orbiting an assumed object.
+        # This is a generative camera condition, not collision-checked navigation.
+        z = 0.6 * depth_scale * progress
+        yaw = -math.pi * progress
     else:
         angle = math.radians(orbit_degrees) * progress
         x, z, yaw = depth_scale * np.sin(angle), depth_scale * (1 - np.cos(angle)), -angle
@@ -84,11 +89,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--trajectory", choices=["landscape", "lateral", "forward", "orbit"],
+    parser.add_argument("--trajectory", choices=["landscape", "lateral", "forward", "orbit", "lookback"],
                         default="landscape")
     parser.add_argument("--frames", type=int, default=81)
     parser.add_argument("--api-job-root", type=Path)
-    parser.add_argument("--resolution", choices=["480,832", "480,704"], default="480,832")
+    parser.add_argument("--resolution", choices=["480,832", "480,704", "512,512"], default="480,832")
     parser.add_argument("--orbit-degrees", type=int, choices=[15, 30, 60, 90, 180], default=15)
     depth = parser.add_mutually_exclusive_group(required=True)
     depth.add_argument("--depth-scale", type=float,
@@ -128,6 +133,8 @@ def main():
                 "source_sha256": sha256_file(args.image), "preprocessing": preprocessing,
                 "trajectory": args.trajectory, "frames": args.frames,
                 "orbit_degrees": args.orbit_degrees if args.trajectory == "orbit" else None,
+                "lookback_degrees": 180 if args.trajectory == "lookback" else None,
+                "lookback_forward_depth_fraction": 0.6 if args.trajectory == "lookback" else None,
                 "convention": "OpenCV W2C; +X right, +Y down, +Z forward; first pose identity",
                 "nominal_depth": nominal_depth, "depth_provenance": depth_source,
                 "depth_report_sha256": sha256_file(args.depth_report) if args.depth_report else None,
