@@ -6,13 +6,13 @@ from scripts.prepare_lyra2_inputs import build_trajectory, prepare_image
 from scripts.run_lyra2 import da3_process_resolution
 
 
-def test_square_reconstruction_depth_and_feature_grids_match():
-    square = da3_process_resolution([512, 512])
-    assert square % 14 == 0
-    assert len(range(0, square, 4)) == square // 4
-    # The old default has one more strided depth sample than pooled features.
-    assert len(range(0, 518, 4)) != 518 // 4
-    assert da3_process_resolution([480, 704]) == 518
+@pytest.mark.parametrize("shape,ratio,expected", [
+    ([512, 512], 2, 504), ([512, 512], 4, 504),
+    ([480, 704], 2, 704), ([480, 704], 4, 704),
+    ([480, 832], 2, 832), ([480, 832], 4, 784),
+])
+def test_reconstruction_resolution_preserves_native_landscape_and_matches_gs_grid(shape, ratio, expected):
+    assert da3_process_resolution(shape, ratio) == expected
 
 
 @pytest.mark.parametrize("degrees", [60, 90, 180])

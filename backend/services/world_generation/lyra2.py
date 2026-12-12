@@ -1,6 +1,7 @@
 """Lyra DMD through an isolated interpreter; no CUDA imports in this adapter."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -60,7 +61,18 @@ class Lyra2Adapter(WorldGenerator):
             raise ValueError("Unexpected Lyra job directory")
         lookback = request.trajectory == "lookback"
         spec = job / "lyra-request.json"
-        spec.write_text(json.dumps({"image": str(request.image_path), "seed": request.seed,
+        if request.resume_from_job_id is not None:
+            if not re.fullmatch(r"[0-9a-f]{32}", request.resume_from_job_id):
+                raise ValueError("Invalid reconstruction recovery source")
+            parameters = json.loads(spec.read_text())
+            if (parameters.get("resume_from_job_id") != request.resume_from_job_id
+                    or parameters["image"] != str(request.image_path)
+                    or parameters["seed"] != request.seed
+                    or parameters["trajectory"] != request.trajectory
+                    or parameters["prompt"] != request.prompt):
+                raise ValueError("Recovery must retain the original video request")
+        else:
+            parameters = {"image": str(request.image_path), "seed": request.seed,
                                    "prompt": request.prompt, "trajectory": request.trajectory,
                                    "frames": 481 if lookback else self.settings.lyra_frames,
                                    "resolution": resolve_resolution(self.settings.lyra_resolution, request.image_path),
@@ -68,7 +80,8 @@ class Lyra2Adapter(WorldGenerator):
                                    "orbit_degrees": self.settings.lyra_orbit_degrees,
                                    "gs_down_ratio": 4 if lookback else self.settings.lyra_gs_down_ratio,
                                    "da3_max_frames": 128 if lookback else self.settings.lyra_da3_max_frames,
-                                   "profile": "lookback_481" if lookback else "service"}) + "\n")
+                                   "profile": "lookback_481" if lookback else "service"}
+        spec.write_text(json.dumps(parameters) + "\n")
         spec.chmod(0o600)
         progress = job / "lyra-progress.json"
         environment = {**os.environ, "LYRA2_STORAGE_ROOT": str(self.storage),

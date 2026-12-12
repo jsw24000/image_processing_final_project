@@ -51,6 +51,8 @@ def run_worker(connection, settings):
             job_id = payload.pop("_job_id", "unavailable")
             model = payload.pop("_model", "flashworld")
             try:
+                if payload.get("resume_from_job_id") is not None and model != "lyra2_dmd":
+                    raise ValueError("Reconstruction recovery requires the persisted Lyra model")
                 if model != selected:
                     if adapter is not None:
                         adapter.unload()

@@ -159,13 +159,34 @@ N 帧；因此可以保留整段探索覆盖并减少点数，但细节和薄结
 
 auto 只在 512×512 和 704×480 中选择填充比例较小的一项；方图不再为了横幅尺寸
 复制两侧边缘，接近横幅的输入沿用既有尺寸。其他比例仍可能有少量填充。方形视频的
-DA3 process_res 明确设为 504，使 14 像素 patch 与 GS 下采样 4 的网格兼容；横幅
-保持上游默认 518。实际参数、输入变换及重建参数写入每个任务的 metadata。
+DA3 process_res 明确设为 504，使 14 像素 patch 与 GS 下采样 4 的网格兼容；704 横幅
+保持上游按视频长边推导的 704（实际网格 476×700）。此前这里写成“上游默认 518”
+有误，已修正。832 横幅在 GS 下采样 2 时保持 832，倍率 4 时用 784，得到兼容的
+448×784 网格。实际参数、预处理网格及输入变换写入每个任务的 metadata。
+生成前会通过固定版本的官方 InputProcessor 检查实际网格，防止尺寸不兼容时浪费视频生成。
 
 仅 Lyra 支持单次请求 `trajectory=lookback`：固定 481 帧、128 个重建视图、GS 下采样
 4，向前移动 0.6 个名义深度并连续回转 180°，不改变普通 orbit 默认值。该实验不进行
 碰撞检查，也不保证绕到建筑背面或生成真实的背面。它同时改变路径、帧数和观察数，
 不能当作单变量基准；应先复用已有写实图验证，避免为调参再次调用收费 Stage 1。
+
+若 Lyra 视频成功但重建失败，可由本机维护命令复用视频。先等待队列为空、核对
+GPU 所有权，再执行以下命令（FAILED_LYRA_JOB_ID 为原失败任务的 32 位 ID）：
+
+```bash
+(
+  set -euo pipefail
+  source scripts/runtime_env.sh
+  trap 'bash scripts/services.sh start api' EXIT
+  bash scripts/services.sh stop api
+  python scripts/recover_lyra2_reconstruction.py --job-id "$FAILED_LYRA_JOB_ID"
+)
+```
+
+命令输出原 ID → 新 ID，随后正常 API/Worker 串行处理。原失败记录、日志和视频保持，
+新任务仅重建、导出；metadata.recovery 标注来源，timing 标注恢复总耗时不含保留视频。
+这是持有数据目录权限的本机维护能力，HTTP 不接受 resume_from_job_id，也没有自动
+重试收费写实化或生成的接口。活动 API 锁、非失败任务、错误模型或缺失视频会被拒绝。
 
 集成验证工具会检查空闲及 GPU 所有权，暂时停止原 API，在 8001 上运行隔离 Lyra API，
 退出恢复原服务；测试期间原公网入口会短暂不可用。仅在集成改动需要验证时运行：

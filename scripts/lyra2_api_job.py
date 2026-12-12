@@ -44,11 +44,13 @@ def main():
                        cwd=PROJECT_ROOT, check=True)
 
     common = ["--api-job-root", str(job)]
-    stage("preprocessing")
-    run("estimate_lyra2_depth.py", ["--image", spec["image"], "--device", "cuda",
+    resumed = spec.get("resume_from_job_id") is not None
+    if not resumed:
+        stage("preprocessing")
+        run("estimate_lyra2_depth.py", ["--image", spec["image"], "--device", "cuda",
                                    "--resolution", spec["resolution"],
                                    "--output", str(job / "lyra-depth"), *common])
-    run("prepare_lyra2_inputs.py", ["--image", spec["image"], "--resolution", spec["resolution"],
+        run("prepare_lyra2_inputs.py", ["--image", spec["image"], "--resolution", spec["resolution"],
                                   "--depth-report", str(job / "lyra-depth/depth.json"),
                                   "--output", str(job / "lyra-inputs"),
                                   "--trajectory", spec["trajectory"], "--frames", str(spec["frames"]),
@@ -58,7 +60,8 @@ def main():
     run("run_lyra2.py", ["--inputs", str(job / "lyra-inputs"), "--frames", str(spec["frames"]),
                          "--seed", str(spec["seed"]), "--output", str(job / "lyra"),
                          "--gs-down-ratio", str(spec.get("gs_down_ratio", 2)),
-                         "--da3-max-frames", str(spec.get("da3_max_frames", 128)), *common])
+                         "--da3-max-frames", str(spec.get("da3_max_frames", 128)),
+                         *(["--stage", "reconstruction"] if resumed else []), *common])
     evaluation = json.loads((job / "lyra/evaluation.json").read_text())
     if not evaluation["pipeline_completed"]:
         raise RuntimeError("Real DMD-to-GS pipeline did not complete")
@@ -100,6 +103,7 @@ def main():
               **{f"view_{name}": f"view_{name}.png" for name in ("input", "start", "end")}}
     video_metrics = json.loads((job / "lyra/video_metrics.json").read_text())
     timing = {"total_generation_seconds": time.monotonic() - started,
+              "total_excludes_retained_video": resumed,
               "video_cli_seconds": evaluation["stages"]["video"]["wall_seconds"],
               "reconstruction_cli_seconds": evaluation["stages"]["reconstruction"]["wall_seconds"],
               "export_validation_seconds": evaluation["standard_ply_to_spz_seconds"]}
@@ -109,6 +113,8 @@ def main():
                 "source_upload_sha256": hashlib.sha256((job / "source-original").read_bytes()).hexdigest()
                 if (job / "source-original").is_file() else None,
                 "model_reused": False, "cpu_resources": resources,
+                "recovery": {"source_job_id": spec["resume_from_job_id"], "video_reused": True,
+                             "reconstruction_only": True} if resumed else None,
                 "parameters": {"resolution": [spec["frames"], *evaluation["resolution_hw"]],
                                "profile": spec.get("profile", "service"),
                                "resolution_policy": spec.get("resolution_policy", spec["resolution"]),

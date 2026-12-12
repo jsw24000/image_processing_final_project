@@ -179,6 +179,11 @@ degrees, with fixed 481 frames, 128 reconstruction views and GS down-ratio 4.
 It is an experimental camera condition, not collision-checked navigation
 or proof of complete rear geometry. Preserve generation and estimated cameras as
 separate artifacts and report their discrepancies rather than forcing agreement.
+The reconstruction CLI defaults to the video's longest side, not a fixed 518.
+Preflight the pinned official InputProcessor grid before video generation. Recovery
+is local maintenance only: preserve the failed row, clone retained video/inputs into
+a new queued job, and run reconstruction through the normal exclusive GPU worker.
+Do not expose resume_from_job_id as an HTTP field or silently regenerate its video.
 Use fixed-revision weights and offline inference. The condition trajectory (OpenCV
 W2C) and the reconstructed scene's estimated cameras are distinct artifacts.
 Do not reuse FlashWorld OpenGL camera arrays or its tensor exporter for Lyra.

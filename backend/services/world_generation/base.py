@@ -11,6 +11,8 @@ class GenerationRequest:
     seed: int = 42
     prompt: str = ""
     trajectory: str = "landscape"
+    # Trusted maintenance queue only; never accepted by the HTTP upload route.
+    resume_from_job_id: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "image_path", Path(self.image_path))

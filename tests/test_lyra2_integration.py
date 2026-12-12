@@ -79,8 +79,10 @@ def test_wide_light_parameters_and_default_trajectory(tmp_path, monkeypatch):
     settings.world_generation_model = "lyra2_dmd"
     settings.lyra_default_trajectory = "lookback"
     with TestClient(make_app(settings)) as client:
-        job = submit(client).json()["job_id"]
-        assert json.loads(client.app.state.manager.get(job)["request"])["trajectory"] == "lookback"
+        job = submit(client, resume_from_job_id="f" * 32).json()["job_id"]
+        payload = json.loads(client.app.state.manager.get(job)["request"])
+        assert payload["trajectory"] == "lookback"
+        assert "resume_from_job_id" not in payload  # HTTP cannot select maintenance recovery.
     for field, value in (("lyra_frames", 322), ("lyra_orbit_degrees", 360),
                          ("lyra_gs_down_ratio", 8), ("lyra_da3_max_frames", 1024)):
         with pytest.raises(ValidationError):
@@ -243,3 +245,10 @@ def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
     adapter.generate(replace(request, trajectory="lookback"), lambda value: None)
     spec = json.loads((job / "lyra-request.json").read_text())
     assert (spec["frames"], spec["da3_max_frames"], spec["gs_down_ratio"], spec["profile"]) == (481, 128, 4, "lookback_481")
+    spec["resume_from_job_id"] = "c" * 32
+    (job / "lyra-request.json").write_text(json.dumps(spec))
+    settings.lyra_frames = 81
+    settings.lyra_resolution = "512,512"
+    adapter.generate(replace(request, trajectory="lookback", resume_from_job_id="c" * 32), lambda value: None)
+    retained = json.loads((job / "lyra-request.json").read_text())
+    assert retained["frames"] == 481 and retained["resolution"] == spec["resolution"]

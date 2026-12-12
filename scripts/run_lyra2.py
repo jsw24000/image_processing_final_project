@@ -17,10 +17,27 @@ from scripts.lyra2_resources import limit_lyra2_cpu
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def da3_process_resolution(resolution_hw: list[int]) -> int:
-    # Square DA3 inputs round to this size. It must fit both the 14-pixel
-    # transformer patches and the four-pixel Gaussian depth/feature grids.
-    return 504 if resolution_hw == [512, 512] else 518
+def da3_process_resolution(resolution_hw: list[int], gs_down_ratio: int = 4) -> int:
+    # The reconstruction CLI defaults to the video's longest side, not 518.
+    # These bounded choices also fit DA3's 14-pixel patches and GS grids.
+    choices = {(512, 512): 504, (480, 704): 704,
+               (480, 832): 784 if gs_down_ratio == 4 else 832}
+    if gs_down_ratio not in {2, 4} or tuple(resolution_hw) not in choices:
+        raise ValueError("Unsupported bounded reconstruction grid")
+    return choices[tuple(resolution_hw)]
+
+
+def verify_reconstruction_grid(source: Path, image: Path, process_res: int, down_ratio: int) -> list[int]:
+    """Check the pinned upstream's actual image processor before expensive video generation."""
+    sys.path.insert(0, str(source / "lyra_2/_src/inference/depth_anything_3/src"))
+    from depth_anything_3.utils.io.input_processor import InputProcessor
+
+    pixels, _, _ = InputProcessor()([str(image)], process_res=process_res,
+                                   num_workers=1, sequential=True)
+    shape = list(pixels.shape[-2:])
+    if any(size % down_ratio for size in shape):
+        raise ValueError(f"DA3 processed grid {shape} is incompatible with GS down-ratio {down_ratio}")
+    return shape
 
 
 def require_lyra2_environment():
@@ -197,6 +214,9 @@ def main():
         if resolution_hw not in ([480, 832], [480, 704], [512, 512]):
             raise ValueError("Unsupported evaluation resolution")
     sources = list(input_dir.glob("source_image.*")) if args.inputs else []
+    process_res = da3_process_resolution(resolution_hw, args.gs_down_ratio)
+    processed_hw = verify_reconstruction_grid(source, input_dir / "first_frame.png",
+                                             process_res, args.gs_down_ratio)
     if len(sources) > 1:
         raise ValueError("Ambiguous original source image in prepared inputs")
     source_image = sources[0] if sources else input_dir / "first_frame.png"
@@ -258,7 +278,8 @@ def main():
                 "resolution_hw": resolution_hw,
                 "reconstruction_parameters": {"gs_down_ratio": args.gs_down_ratio,
                                               "da3_max_frames": args.da3_max_frames,
-                                              "da3_process_res": da3_process_resolution(resolution_hw)},
+                                              "da3_process_res": process_res,
+                                              "da3_processed_resolution_hw": processed_hw},
                 "official_example": args.official_example, "stages": {}}
     if args.stage == "reconstruction":
         metadata["reconstruction_resumed"] = True
@@ -303,7 +324,7 @@ def main():
                        "--da3_model_path_custom", str(work / "checkpoints/recon/model.pt"),
                        "--gs_down_ratio", str(args.gs_down_ratio),
                        "--da3_max_frames", str(args.da3_max_frames),
-                       "--da3_process_res", str(da3_process_resolution(resolution_hw))]
+                       "--da3_process_res", str(process_res)]
             metadata["stages"]["reconstruction"] = run_stage(
                 command, work, output / "reconstruction.log", args.timeout,
                 isolated_group=args.api_job_root is None)
