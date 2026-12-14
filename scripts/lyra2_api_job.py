@@ -43,6 +43,12 @@ def main():
         subprocess.run([sys.executable, str(PROJECT_ROOT / "scripts" / script), *arguments],
                        cwd=PROJECT_ROOT, check=True)
 
+    if spec.get("mode") == "multiview":
+        from scripts.lyra2_multiview_api_job import run_job
+
+        run_job(spec, job, resources, stage)
+        return
+
     common = ["--api-job-root", str(job)]
     resumed = spec.get("resume_from_job_id") is not None
     if not resumed:

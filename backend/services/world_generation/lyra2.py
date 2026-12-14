@@ -61,7 +61,17 @@ class Lyra2Adapter(WorldGenerator):
             raise ValueError("Unexpected Lyra job directory")
         lookback = request.trajectory == "lookback"
         spec = job / "lyra-request.json"
-        if request.resume_from_job_id is not None:
+        if request.mode == "multiview":
+            expected = (job / "upload.png", *(job / f"upload-{i:03d}.png" for i in range(1, len(request.image_paths))))
+            if request.image_paths != expected or any(path.is_symlink() or not path.is_file() for path in expected):
+                raise ValueError("Unexpected multiview job inputs")
+            parameters = {"mode": "multiview", "image": str(request.image_path),
+                          "images": [str(path) for path in expected], "seed": 42,
+                          "prompt": "", "trajectory": "multiview",
+                          "resolution": resolve_resolution(self.settings.lyra_resolution, request.image_path),
+                          "resolution_policy": self.settings.lyra_resolution,
+                          "gs_down_ratio": self.settings.lyra_multiview_gs_down_ratio}
+        elif request.resume_from_job_id is not None:
             if not re.fullmatch(r"[0-9a-f]{32}", request.resume_from_job_id):
                 raise ValueError("Invalid reconstruction recovery source")
             parameters = json.loads(spec.read_text())

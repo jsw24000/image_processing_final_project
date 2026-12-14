@@ -174,6 +174,13 @@ An omitted trajectory may use LYRA2_DEFAULT_TRAJECTORY; an explicit trajectory
 always wins and the FlashWorld omitted default remains landscape.
 The auto resolution policy chooses only 512x512 or 704x480 to reduce replicated
 bands on square inputs; it does not guarantee zero padding for every aspect ratio.
+Direct multi-image reconstruction uses POST /api/generate/multiview with repeated
+images fields (default 2-8, combined existing upload budget); it skips DMD/ViPE and
+uses the same released DA3 checkpoint. Persist mode=multiview with the Lyra model,
+reuse the exclusive worker, and retain the existing asset/camera contract. Legacy
+jobs without mode remain single_image. Never expose internal paths or recovery
+fields through this route. The frontend display name for lookback is now
+“大视角重建（实验）”; keep trajectory=lookback for compatibility.
 The Lyra-only lookback preset moves forward 0.6 nominal depths while turning 180
 degrees, with fixed 481 frames, 128 reconstruction views and GS down-ratio 4.
 It is an experimental camera condition, not collision-checked navigation

@@ -923,3 +923,52 @@ DA3 自估计相机的多图重建，并追加三帧 DMD 控制和 GS 下采样 
 几何目标。多图接收属于重建组件，不是三图条件视频生成或相机真值保证。
 90 项 CPU 回归和 Ruff 通过，API 按要求保持关闭。输入 SHA、模型版本、参数、
 耗时、资源、视频和对照证据见[完整多视图实测](LYRA2_MULTIVIEW_TEST_20261214.md)。
+
+## 2026-12-14：多图重建 HTTP 接入
+
+按用户要求将直接 DA3 分支接入 POST /api/generate/multiview，重复 images 字段，
+默认 2–8 张、共享已有 10 MiB 上传总预算。逐图校验、保存原字节与顺序，第一张为
+参考图；不接受 prompt/seed/trajectory/路径/恢复标志。通过现有 JobManager、SQLite、
+独占 GPU Worker 和隔离 Lyra CLI 运行，两次 DA3 推理，不调用 DMD、ViPE 或付费供应商。
+入队持久化 mode=multiview、_model=lyra2_dmd；旧任务缺省 single_image/FlashWorld 的
+解释分别保留。多图密度独立默认 2，分辨率沿用服务器策略；全部既有资产名和兼容
+相机字段保留。大视角选项仅修改显示名称，trajectory=lookback 与参数保持兼容。
+
+真实测试使用临时 loopback :8001，独立数据库在
+`/data/3dsm/image_processing_final_project/assets/lyra2_validation/multiview-http-20261214/service/`，
+模型存储和固定 revision 同前；生产数据库未迁移、未入队测试任务，未启隧道。
+输入为前述 test_data 三张用户 PNG，核心客户端命令：
+
+```bash
+source scripts/runtime_env.sh
+python scripts/test_api.py --base-url http://127.0.0.1:8001 \
+  --images test_data/7e47499728eb8fb5a808376cac1d0ebf.png \
+  test_data/ced3391d5bd1892b01685fc4de73e60f.png \
+  test_data/fed9cddfd16f4735b6c9c59ac3499e2b.png \
+  --expected-model lyra2_dmd --poll-seconds 1 --timeout 1800 --max-health-seconds 2 \
+  --output "$FLASHWORLD_DATA_ROOT/assets/lyra2_validation/multiview-http-20261214/client"
+```
+
+该命令需要已协调 GPU、启动同目录 launch_test.py 的隔离临时服务；不能直接套用
+旧的 test_lyra2_http.sh，它会恢复启动生产服务。临时启动配置、日志、指标和原始
+资产均私有保留在上述测试根目录。实际 API/客户端均 taskset CPU 127、nice 10，
+库线程 1，推理串行。独立服务只执行本轮新三图任务，没有额外单图 DMD 验证理由。
+
+任务 2f19baf293c349aa8587b24487aa7521 达到 completed/multiview，实际 3 个输入、
+网格 476×700、GS ratio 2、221760 GS、SH0、SPZ v3。61 帧预览仅为最终 GS 相机插值。
+客户端端到端 53.221 s，后台编排 47.857 s，重建 CLI 41.959 s（CUDA 阶段记录
+38.777 s），导出验证 0.467 s；健康查询最大 0.01666 s。阶段采样峰值 GPU
+14141095936 bytes、进程树 RSS 21101969408 bytes，CPU affinity [127]、线程 1、nice 10。
+
+全部 8 项资产真实 HTTP 下载通过；PLY reader、SPZ full reader/CRC、数量、有限值、
+SHA256、4 KiB Range 206、未鉴权拒绝均通过。SPZ 为 3410291 bytes，SHA256
+f5cad704c2ccfe2f7143a61318dcc05990721727faf8bd3f7692dc445765439a，
+与同图离线 three-provided-ds2 逐字节一致。相机兼容字段与实际导出 cameras 的首帧
+OpenCV→OpenGL 变换及内参逐项核对通过。metadata.dmd_executions=[]，未运行视频生成。
+该结果验证接入正确，不改变前述三图质量不足的结论，也未证明与独立写实 GS 对齐。
+
+94 项 CPU 回归与 Ruff 通过，新增测试覆盖认证先于解析、数量/非法内容/合计体积、
+额外字段拒绝、输入顺序/原字节、队列/磁盘、重启/历史模式、资产隔离及受限 CLI spec。
+临时 API 测试结束正常关闭，:8000/:8001 均无监听；GPU 无计算进程、约 15 MiB 空闲。
+本轮未做公网或笔记本浏览器验收；前端实施见
+[完整 Codex Prompt](FRONTEND_MULTIVIEW_CODEX_PROMPT.md)，不是已应用的前端补丁。

@@ -312,3 +312,18 @@ API 与 ngrok 保持运行，Cloudflare 会话未启动，没有修改系统代�
 39.653 s、221760 GS；完整流程 1193280 GS。观察数量与相机估计不同，不作等质量
 加速结论。DMD 后段已有画墙/折页，三图侧后方仍不稳定，导出成功不意味着几何达标。
 真实视频、相机、参数、校验和、命令和限度见[完整实测报告](LYRA2_MULTIVIEW_TEST_20261214.md)。
+
+## 2026-12-14：多图重建接口
+
+新增 POST /api/generate/multiview，复用原单进程 GPU 队列及 SPZ/PLY/相机协议，
+直接使用同一 DA3 重建权重；输入默认 2–8 张、合计 10 MiB、第一张为参考图，
+不调用 DMD/ViPE 或收费图片服务。mode 持久化，旧任务缺省 single_image。
+“回望实验”界面名称改为“大视角重建（实验）”，仍使用 trajectory=lookback。
+
+隔离临时 loopback HTTP 实测三图成功：53.221 s 客户端端到端、47.857 s 后台编排，
+221760 GS、SPZ 3410291 bytes，与离线同图密度 2 的 SPZ 字节一致；8 项资产下载、
+真实 reader/CRC/SHA、4 KiB Range 206、兼容相机核对通过。模型阶段 GPU 采样峰值
+14141095936 bytes、进程树 RSS 21101969408 bytes；单逻辑 CPU [127]、线程 1、nice 10。
+94 项 CPU 回归、Ruff 通过。未重跑单图 DMD、未改生产数据库、未做公网或前端浏览器
+验收；临时服务正常关闭，常驻服务保持关闭。详细命令及限制见
+[多图 HTTP 验证](LYRA2_VALIDATION_REPORT.md#2026-12-14多图重建-http-接入)。

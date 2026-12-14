@@ -10,6 +10,7 @@ import mimetypes
 import os
 import struct
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import httpx
@@ -56,8 +57,10 @@ def verify_downloads(folder: Path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
-    parser.add_argument("--image", type=Path)
-    parser.add_argument("--job-id", help="Verify an existing completed job without generating again")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--image", type=Path)
+    inputs.add_argument("--images", type=Path, nargs="+", help="Direct Lyra multi-image reconstruction")
+    inputs.add_argument("--job-id", help="Verify an existing completed job without generating again")
     parser.add_argument("--expected-model", choices=["flashworld", "lyra2_dmd"])
     parser.add_argument("--key-file", type=Path, help="File containing only the API key (otherwise FLASHWORLD_API_KEY)")
     parser.add_argument("--output", required=True, type=Path)
@@ -82,14 +85,21 @@ def main():
         print("Health:", health.json(), flush=True)
         unauthorized = client.get(base + "/api/jobs/" + "a" * 32, headers={"X-API-Key": "wrong"})
         assert unauthorized.status_code == 401
+        if args.images:
+            assert client.post(base + "/api/generate/multiview", content=b"invalid multipart").status_code == 401
         job_id = args.job_id
         if not job_id:
-            if args.image is None:
-                parser.error("Pass --image or --job-id")
-            with args.image.open("rb") as image:
-                response = client.post(base + "/api/generate", headers=headers,
-                                       files={"image": (args.image.name, image, mimetypes.guess_type(args.image.name)[0] or "image/png")},
-                                       data={"prompt": args.prompt, "seed": args.seed, "trajectory": args.trajectory})
+            if args.image is None and args.images is None:
+                parser.error("Pass --image, --images or --job-id")
+            with ExitStack() as stack:
+                paths = args.images or [args.image]
+                files = [("images" if args.images else "image",
+                          (path.name, stack.enter_context(path.open("rb")),
+                           mimetypes.guess_type(path.name)[0] or "image/png")) for path in paths]
+                response = client.post(base + ("/api/generate/multiview" if args.images else "/api/generate"),
+                                       headers=headers, files=files,
+                                       data={} if args.images else {"prompt": args.prompt, "seed": args.seed,
+                                                                   "trajectory": args.trajectory})
             response.raise_for_status()
             assert response.status_code == 202
             job_id = response.json()["job_id"]
@@ -133,9 +143,21 @@ def main():
                     for block in response.iter_bytes(1024 * 1024):
                         stream.write(block)
             print("Downloaded", destination.name, destination.stat().st_size, flush=True)
+        ranged = client.get(base + job["assets"]["spz"], headers={**headers, "Range": "bytes=0-4095"})
+        with (args.output / "scene.spz").open("rb") as stream:
+            assert ranged.status_code == 206 and ranged.content == stream.read(4096)
         if args.expected_model is not None:
             assert json.loads((args.output / "metadata.json").read_text())["model"] == args.expected_model
+        if args.images:
+            metadata = json.loads((args.output / "metadata.json").read_text())
+            assert job["mode"] == metadata["mode"] == "multiview"
+            assert metadata["parameters"]["dmd"] is False and metadata["dmd_executions"] == []
+            assert metadata["parameters"]["input_views"] == len(args.images)
+            assert [entry["source_upload_sha256"] for entry in metadata["source_uploads"]] == [
+                hashlib.sha256(path.read_bytes()).hexdigest() for path in args.images]
         result = {"job_id": job_id, "model": job["model"], "validation": verify_downloads(args.output),
+                  "mode": job.get("mode", "single_image"),
+                  "range_download": "passed",
                   "max_health_seconds_during_polling": max(health_latencies),
                   "client_seconds": time.monotonic() - start}
         (args.output / "client_result.json").write_text(json.dumps(result, indent=2))

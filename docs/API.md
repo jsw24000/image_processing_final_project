@@ -23,6 +23,10 @@ API 支持服务端选择 `flashworld` / `lyra2_dmd`，上传、轮询和下载�
 首次任务前模型尚未加载。worker busy 不妨碍健康检查和状态查询。
 健康响应不公开 GPU 型号、服务器路径或进程详情。
 
+另含 `capabilities.multiview`：`enabled`、`min_images`、`max_images`、
+`max_total_upload_bytes`。目前默认 2–8 张、合计 10485760 bytes；以运行中响应为准。
+FlashWorld 默认服务的 enabled=false，不提供该重建入口。
+
 ## POST /api/preprocess
 
 需 X-API-Key，上传 multipart 文件字段 image，限制与 generate 使用同一份 Settings。
@@ -85,6 +89,46 @@ curl --fail-with-body -H "X-API-Key: $FLASHWORLD_API_KEY" \
   "$API_BASE/api/generate"
 ```
 
+## POST /api/generate/multiview
+
+需 X-API-Key，只在当前服务器选择 Lyra 时可提交。multipart 使用重复的 `images`
+文件字段，默认 2–8 张实际 JPEG/PNG，按提交顺序保留。第一张为参考图，其余是同一
+场景的补充视角；原图计入张数。单张尺寸限制与 `/api/generate` 相同，所有图片字节
+总和共享 `FLASHWORLD_MAX_UPLOAD_BYTES`（默认 10 MiB），请求体额外只允许 64 KiB
+的 multipart 开销。逐图验证、统一规范化，原字节私有保留；任一非法图使整次请求失败。
+
+只接受 images 字段；不要提交 image、prompt、seed、trajectory、相机或内部路径。
+图片应为分开的视图，不能把拼接的三联图当三张观测。后台不会替用户生成多视图。
+成功返回与单图相同的 202 JobAccepted，共享队列、GPU Worker、时限、鉴权和资产保留。
+401/413/415/422/429/503/507 的含义与已有接口一致；队列满时 Retry-After: 30。
+
+```javascript
+const body = new FormData();
+for (const file of orderedViews) body.append('images', file);
+// 应经现有可信 Node 代理注入 X-API-Key；浏览器不持有长期 Key。
+const response = await fetch('/api/generate/multiview', {method: 'POST', body});
+```
+
+该模式直接使用固定版 Lyra DA3，两次推理估计相机并重建；不调用 MoGe、DMD、ViPE
+或写实化供应商。密度为独立设置 `LYRA2_MULTIVIEW_GS_DOWN_RATIO=2`（可选 2/4），
+不继承 lookback。`LYRA2_MULTIVIEW_MAX_IMAGES` 默认 8、允许 2–16；修改属服务器配置。
+分辨率策略沿用 LYRA2_RESOLUTION，以参考图决定整组统一尺寸，不裁切原构图。
+少量未标定生成图不保证真实几何、背面完整性，也不保证与另一写实 GS 共用几何。
+
+轮询仍为 `/api/jobs/{job_id}`，`mode=multiview`。返回同名 SPZ/PLY、metadata、
+preview、input 和三张 view PNG，沿用现有查看器；`preview.mp4` 是最终 GS 的相机
+插值渲染，不是视频生成结果或额外观测。metadata 中 `parameters.input_views` 表示
+真实输入张数，`parameters.preview_render_frames` 表示预览帧数；`dmd=false`，
+`dmd_executions=[]`。相机仍使用兼容的 OpenGL C2W 字段，来源为 DA3 估计；其内参
+对应实际处理后的预览尺寸，物理尺度、方向和真实标定保持未知。
+
+## “大视角重建（实验）”名称
+
+前端原“回望实验”显示名称改为“大视角重建（实验）”，单图请求仍发送
+`trajectory=lookback`，兼容已有客户端、历史记录和恢复工具。它是前进 0.6 个名义
+深度并回转 180°，固定 481 帧、128 重建视图、GS 下采样 4；不是完整全景承诺。
+它只属于单图模式，多图模式不显示/发送视频轨迹选项。
+
 ## GET /api/jobs/{job_id}
 
 200：status 为 queued/running/completed/failed，stage 为实际阶段或 null，
@@ -92,6 +136,9 @@ created_at/updated_at 为 Unix 秒。阶段包括 starting、loading_model、pre
 inference_and_preview、exporting、validating；Lyra 还包括 video_generation、
 pose_estimation、gaussian_reconstruction，不提供虚构的百分比。
 `model` 是入队时持久化的模型名；没有该字段的历史请求视为 FlashWorld。
+`mode` 为 single_image 或 multiview；旧记录没有 mode 时解释为 single_image。
+多图任务的 model 仍为 lyra2_dmd，以保持部署与旧查看器兼容，实际分支以 mode 和
+metadata.parameters.dmd 为准，不可由模型名推断执行过 DMD。
 
 completed 示例（省略时间字段）：
 

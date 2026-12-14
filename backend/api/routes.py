@@ -57,6 +57,34 @@ def normalize_image(source: Path, output: Path, settings):
         raise HTTPException(422, "Invalid or unsafe image content") from None
 
 
+async def save_upload(image: UploadFile, source: Path, normalized: Path, settings, remaining: int) -> int:
+    if image.content_type not in ("image/jpeg", "image/png"):
+        raise HTTPException(415, "Use image/jpeg or image/png")
+    size = 0
+    try:
+        with source.open("wb") as destination:
+            while block := await image.read(1024 * 1024):
+                size += len(block)
+                if size > remaining:
+                    raise HTTPException(413, "Images exceed the combined upload limit")
+                await run_in_threadpool(destination.write, block)
+    finally:
+        await image.close()
+    await run_in_threadpool(normalize_image, source, normalized, settings)
+    return size
+
+
+async def enqueue(function, *arguments):
+    try:
+        return await run_in_threadpool(function, *arguments)
+    except QueueFullError:
+        raise HTTPException(429, "Generation queue is full; retry later", headers={"Retry-After": "30"}) from None
+    except StorageFullError:
+        raise HTTPException(507, "Insufficient storage for another generation") from None
+    except WorkerUnavailableError:
+        raise HTTPException(503, "Generation worker is unavailable; contact the operator") from None
+
+
 # Read manager health from request and return HTTP, worker, model and queue status.
 @router.get("/health", summary="HTTP and GPU worker readiness (no authentication required)")
 async def health(request: Request):
@@ -91,38 +119,52 @@ async def generate(
     prompt: Annotated[str, Form(max_length=2000, description="Optional scene description")] = "",
     seed: Annotated[int, Form(ge=0, le=2**32 - 1, description="Seed for upstream PyTorch/NumPy RNG")] = 42,
     trajectory: Annotated[Literal["landscape", "lateral", "forward", "orbit", "lookback"] | None,
-                          Form(description="Bounded camera preset; omitted uses the server model default")] = None,
+                          Form(description="Bounded camera preset; lookback is the experimental larger-view preset; omitted uses the server default")] = None,
 ):
     settings = request.app.state.settings
     if trajectory is None:
         trajectory = settings.lyra_default_trajectory if settings.world_generation_model == "lyra2_dmd" else "landscape"
     if trajectory == "lookback" and settings.world_generation_model != "lyra2_dmd":
         raise HTTPException(422, "The lookback preset requires the Lyra research backend")
-    if image.content_type not in ("image/jpeg", "image/png"):
-        raise HTTPException(415, "Use image/jpeg or image/png")
     temporary_dir = settings.data_root / "cache/uploads"
     temporary_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=temporary_dir) as temp:
         source, normalized = Path(temp) / "source", Path(temp) / "normalized.png"
-        size = 0
-        with source.open("wb") as destination:
-            while block := await image.read(1024 * 1024):
-                size += len(block)
-                if size > settings.max_upload_bytes:
-                    raise HTTPException(413, "Image exceeds upload limit")
-                await run_in_threadpool(destination.write, block)
-        await image.close()
-        await run_in_threadpool(normalize_image, source, normalized, settings)
-        try:
-            job_id = await run_in_threadpool(request.app.state.manager.submit, normalized, prompt, seed,
-                                            trajectory, source)
-        except QueueFullError:
-            raise HTTPException(429, "Generation queue is full; retry later", headers={"Retry-After": "30"}) from None
-        except StorageFullError:
-            raise HTTPException(507, "Insufficient storage for another generation") from None
-        except WorkerUnavailableError:
-            raise HTTPException(503, "Generation worker is unavailable; contact the operator") from None
+        await save_upload(image, source, normalized, settings, settings.max_upload_bytes)
+        job_id = await enqueue(request.app.state.manager.submit, normalized, prompt, seed, trajectory, source)
     return JobAccepted(job_id=job_id)
+
+
+@router.post("/generate/multiview", status_code=202, response_model=JobAccepted, dependencies=Protected,
+             summary="Queue direct Lyra DA3 reconstruction from multiple images (no video generation)")
+async def generate_multiview(
+    request: Request,
+    images: Annotated[list[UploadFile], File(min_length=2, max_length=16,
+                                           description="Ordered JPEG/PNG views of one scene; first is the reference")],
+):
+    settings = request.app.state.settings
+    try:
+        if settings.world_generation_model != "lyra2_dmd":
+            raise HTTPException(422, "Multiview reconstruction requires the Lyra research backend")
+        if len(images) > settings.lyra_multiview_max_images:
+            raise HTTPException(422, f"Provide 2 to {settings.lyra_multiview_max_images} images")
+        if set(await request.form()) != {"images"}:
+            raise HTTPException(422, "Multiview reconstruction accepts only repeated images fields")
+        temporary_dir = settings.data_root / "cache/uploads"
+        temporary_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=temporary_dir) as temp:
+            sources, normalized_images = [], []
+            remaining = settings.max_upload_bytes
+            for index, image in enumerate(images):
+                source, normalized = Path(temp) / f"source-{index}", Path(temp) / f"normalized-{index}.png"
+                remaining -= await save_upload(image, source, normalized, settings, remaining)
+                sources.append(source)
+                normalized_images.append(normalized)
+            job_id = await enqueue(request.app.state.manager.submit_multiview, normalized_images, sources)
+        return JobAccepted(job_id=job_id)
+    finally:
+        for image in images:
+            await image.close()
 
 
 # Look up job_id using request's manager and return JobStatus with relative asset paths.
@@ -139,6 +181,7 @@ async def job_status(job_id: str, request: Request):
     code = row["error"]
     return JobStatus(job_id=job_id, status=row["status"], stage=row["stage"],
                      model=json.loads(row["request"]).get("_model", "flashworld"),
+                     mode=json.loads(row["request"]).get("mode", "single_image"),
                      created_at=row["created"], updated_at=row["updated"], assets=assets,
                      error={"code": code, "message": ERROR_MESSAGES.get(code, ERROR_MESSAGES["generation_failed"])} if code else None,
                      expired=bool(row["expired"]))

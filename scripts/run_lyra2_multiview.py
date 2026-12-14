@@ -55,6 +55,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resolution", choices=["480,704", "480,832", "512,512"], default="480,704")
     parser.add_argument("--gs-down-ratio", type=int, choices=[2, 4], default=4)
+    parser.add_argument("--api-job-root", type=Path, help="Trusted exclusive worker job only")
     args = parser.parse_args()
     require_lyra2_environment()
     resources = limit_lyra2_cpu()
@@ -62,7 +63,7 @@ def main():
     root = Path(os.environ["FLASHWORLD_DATA_ROOT"]).resolve()
     source = Path(os.environ["LYRA2_SOURCE"]).resolve()
     output = args.output.resolve()
-    if not allowed_output(output, root, None, "multiview"):
+    if not allowed_output(output, root, args.api_job_root, "lyra"):
         parser.error("Write evaluations under data-root assets/lyra2_validation")
     check_storage(root, 15 * 1024**3)
     verify_deployment(root, source)
@@ -93,7 +94,8 @@ def main():
                    "--manifest", str(output / "inputs/manifest.json"), "--output-dir", str(output / "reconstruction"),
                    "--checkpoint", str(work / "checkpoints/recon/model.pt"),
                    "--process-res", str(process_res), "--gs-down-ratio", str(args.gs_down_ratio)]
-        record["reconstruction_resources"] = run_stage(command, work, output / "reconstruction.log", 1800)
+        record["reconstruction_resources"] = run_stage(command, work, output / "reconstruction.log", 1800,
+                                                       isolated_group=args.api_job_root is None)
         mode = json.loads((output / "reconstruction/input-mode.json").read_text())
         record["input_mode"] = mode
         record["gs_preview"] = video_info(output / "reconstruction/gs_trajectory.mp4", mode["render_frames"])

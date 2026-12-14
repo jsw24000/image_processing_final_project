@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     lyra_da3_max_frames: Literal[32, 64, 128] = Field(default=128, validation_alias="LYRA2_DA3_MAX_FRAMES")
     lyra_default_trajectory: Literal["landscape", "orbit", "lookback"] = Field(
         default="landscape", validation_alias="LYRA2_DEFAULT_TRAJECTORY")
+    lyra_multiview_max_images: int = Field(default=8, ge=2, le=16,
+                                          validation_alias="LYRA2_MULTIVIEW_MAX_IMAGES")
+    lyra_multiview_gs_down_ratio: Literal[2, 4] = Field(
+        default=2, validation_alias="LYRA2_MULTIVIEW_GS_DOWN_RATIO")
     image_api_base_url: str = Field(default="", validation_alias="IMAGE_API_BASE_URL")
     image_api_key: SecretStr = Field(default="", validation_alias="IMAGE_API_KEY")
     image_model: str = Field(default="", validation_alias="IMAGE_MODEL")
@@ -54,7 +58,8 @@ class Settings(BaseSettings):
     def optional_absolute_path(cls, value: Path | None) -> Path | None:
         return value.expanduser().resolve() if value is not None else None
 
-    @field_validator("lyra_frames", "lyra_orbit_degrees", "lyra_gs_down_ratio", "lyra_da3_max_frames", mode="before")
+    @field_validator("lyra_frames", "lyra_orbit_degrees", "lyra_gs_down_ratio", "lyra_da3_max_frames",
+                     "lyra_multiview_gs_down_ratio", mode="before")
     @classmethod
     def frame_count_from_environment(cls, value):
         # Settings reads environment values as strings, including numeric Literals.

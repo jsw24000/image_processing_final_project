@@ -92,6 +92,16 @@ class JobManager:
     # Persist an input image and generation options; return its job ID or raise a capacity error.
     def submit(self, image_path: Path, prompt: str, seed: int, trajectory: str,
                original_image: Path | None = None):
+        return self._submit([image_path], [original_image], prompt, seed, trajectory, "single_image")
+
+    def submit_multiview(self, image_paths: list[Path], original_images: list[Path]):
+        if self.settings.world_generation_model != "lyra2_dmd":
+            raise ValueError("Multiview reconstruction requires Lyra")
+        if not 2 <= len(image_paths) <= self.settings.lyra_multiview_max_images or len(image_paths) != len(original_images):
+            raise ValueError("Invalid multiview input count")
+        return self._submit(image_paths, original_images, "", 42, "multiview", "multiview")
+
+    def _submit(self, image_paths, original_images, prompt, seed, trajectory, mode):
         with self.lock:
             if not self.thread or not self.thread.is_alive() or self.stop_event.is_set():
                 raise WorkerUnavailableError
@@ -105,12 +115,19 @@ class JobManager:
                 folder = self.settings.jobs_dir / job_id
                 folder.mkdir(mode=0o700)
                 try:
-                    shutil.move(str(image_path), folder / "upload.png")
-                    if original_image is not None:
-                        shutil.copyfile(original_image, folder / "source-original")
+                    uploads = []
+                    for index, (image_path, original_image) in enumerate(zip(image_paths, original_images, strict=True)):
+                        name = "upload.png" if index == 0 else f"upload-{index:03d}.png"
+                        shutil.move(str(image_path), folder / name)
+                        uploads.append(str(folder / name))
+                        if original_image is not None:
+                            name = "source-original" if index == 0 else f"source-original-{index:03d}"
+                            shutil.copyfile(original_image, folder / name)
                     payload = {"image_path": str(folder / "upload.png"), "output_dir": str(folder / "output"),
                                "prompt": prompt, "seed": seed, "trajectory": trajectory,
-                               "_model": self.settings.world_generation_model}
+                               "_model": self.settings.world_generation_model, "mode": mode}
+                    if mode == "multiview":
+                        payload["image_paths"] = uploads
                     now = time.time()
                     db.execute("INSERT INTO jobs(id,status,created,updated,request) VALUES(?,?,?,?,?)",
                                (job_id, "queued", now, now, json.dumps(payload)))
@@ -138,7 +155,11 @@ class JobManager:
         return {"status": "ok", "model_ready": ready, "model": self.settings.world_generation_model,
                 "worker": self.worker_status, "supervisor_alive": bool(self.thread and self.thread.is_alive()),
                 "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0),
-                          "capacity": self.settings.queue_capacity}}
+                          "capacity": self.settings.queue_capacity},
+                "capabilities": {"multiview": {
+                    "enabled": self.settings.world_generation_model == "lyra2_dmd",
+                    "min_images": 2, "max_images": self.settings.lyra_multiview_max_images,
+                    "max_total_upload_bytes": self.settings.max_upload_bytes}}}
 
     # Persist the supplied job fields and update timestamp for job_id; returns None.
     def update(self, job_id, **values):
