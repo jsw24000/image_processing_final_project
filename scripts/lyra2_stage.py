@@ -19,7 +19,7 @@ from scripts.run_lyra2 import require_lyra2_environment
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=["video", "reconstruction"], required=True)
+    parser.add_argument("--stage", choices=["video", "reconstruction", "multiview"], required=True)
     parser.add_argument("--metrics", type=Path, required=True)
     args, official_args = parser.parse_known_args()
     require_lyra2_environment()
@@ -165,7 +165,9 @@ def main():
                     or metrics["dmd_method_calls"] < 1):
                 raise RuntimeError("The required DMD LoRA and sampling path were not observed")
         else:
-            reconstruction = importlib.import_module("lyra_2._src.inference.vipe_da3_gs_recon")
+            reconstruction = importlib.import_module(
+                "scripts.lyra2_multiview_stage" if args.stage == "multiview"
+                else "lyra_2._src.inference.vipe_da3_gs_recon")
             original_da3_load = reconstruction.load_da3_model
 
             def load_da3(*call_args, **kwargs):
@@ -181,15 +183,16 @@ def main():
                 return model
 
             reconstruction.load_da3_model = load_da3
-            original_vipe_import = reconstruction._import_vipe_class
+            if args.stage == "reconstruction":
+                original_vipe_import = reconstruction._import_vipe_class
 
-            def vipe_class():
-                cls = original_vipe_import()
-                cls.__init__ = timed("vipe_model_loading", cls.__init__)
-                cls.infer_frames = timed("vipe_pose_estimation", cls.infer_frames)
-                return cls
+                def vipe_class():
+                    cls = original_vipe_import()
+                    cls.__init__ = timed("vipe_model_loading", cls.__init__)
+                    cls.infer_frames = timed("vipe_pose_estimation", cls.infer_frames)
+                    return cls
 
-            reconstruction._import_vipe_class = vipe_class
+                reconstruction._import_vipe_class = vipe_class
             sys.argv = [reconstruction.__name__, *official_args]
             reconstruction.main()
         metrics["completed"] = True
