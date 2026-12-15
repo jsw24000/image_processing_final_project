@@ -59,6 +59,14 @@ ICLR 2026. [论文页](https://openreview.net/forum?id=2IftRjRB07)。
 
 ## 兼容层
 
+2026-12-16 StyleID 二维实验使用
+[官方源码](https://github.com/jiwoogit/StyleID/tree/d4ea655dc1f7b19e0eac9553ad087132d18bb96f)
+的固定 diffusers 文件子集及 MIT LICENSE，逐文件 SHA256 固定在 configs/styleid-lock.json，
+原字节及许可保留于忽略的依赖目录，未修改或随本项目重新分发该子集。底模采用其
+diffusers 实现支持的 SD1.5，
+[固定模型卡](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/blob/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/README.md)
+声明 CreativeML OpenRAIL-M；不分发权重，不将这次组合称为论文 SD1.4 定量复现。
+
 2026-12-15–16 二维古风关键视图实验另使用 SDXL base 1.0、IP-Adapter SDXL ViT-H、
 small depth/Canny ControlNet，固定 revision/文件见 configs/keyview-model-lock.json。
 [SDXL 模型卡](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/README.md)
