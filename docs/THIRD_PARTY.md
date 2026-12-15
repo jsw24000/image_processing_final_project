@@ -59,6 +59,14 @@ ICLR 2026. [论文页](https://openreview.net/forum?id=2IftRjRB07)。
 
 ## 兼容层
 
+2026-12-15 离线 GS 颜色基线使用 torchvision 官方 VGG16 IMAGENET1K_V1 预训练特征，
+只加载 features，所有网络参数冻结。公开下载 URL 与完整 SHA256 固定在
+configs/appearance-feature-lock.json，权重保留数据盘，不随源码分发；依赖沿用既有
+torchvision 0.23.0+cu128 及其自带声明。损失设计参考
+[ARF](https://research.adobe.com/publication/arf/) 与
+[StyleGaussian](https://github.com/Kunhao-Liu/StyleGaussian)，新模块为本项目独立实现，
+不是它们的完整复现，不复制其训练数据、完整训练协议或性能结论。
+
 2026-12-08 接收队友 handoff_backend v1.1。其 processing.py 小波/边缘参考算法以
 源码集成到 backend/services/image_translation/processing.py，来源和原包 SHA256
 见 IMAGE_SERVICES.md；仅整理导入与模块说明。其 service/provider/HTTP 边界按本后端

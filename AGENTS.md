@@ -34,6 +34,11 @@ Target: `jsw24000/image_processing_final_project`, branch `main`; no force pushe
 - `backend/pipelines/image_to_3d.py`: Stage 2 orchestration boundary.
 - `backend/services/image_translation/`: CPU references, external image provider,
   validation and Stage 1 orchestration; no CUDA lifecycle here.
+- `backend/services/scene_stylization/`: offline SH0 color-only baseline helpers.
+  Freeze positions, scales, rotations, opacity, count/order and cameras. Use a
+  pinned local frozen VGG checkpoint, not a generative image model. The CLI is
+  `scripts/optimize_gaussian_appearance.py`; no production route is installed.
+  Render exported assets and verify PLY/SPZ frozen fields before claiming success.
 - `scripts/`: installation, real inference, HTTP test and service lifecycle commands.
 - `tests/`: CPU protocol/failure tests; never production-selectable mock inference.
 - `configs/model-lock.json`: source/dependency/weight revisions and license metadata.
