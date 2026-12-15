@@ -59,6 +59,18 @@ ICLR 2026. [论文页](https://openreview.net/forum?id=2IftRjRB07)。
 
 ## 兼容层
 
+2026-12-15–16 二维古风关键视图实验另使用 SDXL base 1.0、IP-Adapter SDXL ViT-H、
+small depth/Canny ControlNet，固定 revision/文件见 configs/keyview-model-lock.json。
+[SDXL 模型卡](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/README.md)
+与 [ControlNet 模型卡](https://huggingface.co/diffusers/controlnet-depth-sdxl-1.0-small/blob/daf3835d036574dff7c158882e8e77b75b024ee5/README.md)
+与 [Canny 模型卡](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small/blob/edd85f64c5f87dfb6d73762949d9daca16389518/README.md)
+标注 openrail++，
+[IP-Adapter 仓库模型卡](https://huggingface.co/h94/IP-Adapter/blob/018e402774aeeddd60609b4ecdb7e298259dc729/README.md)
+标注 apache-2.0；此处记录仓库声明，不为内含的预训练图像编码器或底模重新指定许可。
+只在专用数据盘保存权重和下载元数据，不随项目 Git 分发。
+风格块选择参考 [InstantStyle](https://github.com/instantX-research/InstantStyle)，
+使用已安装 diffusers 的原生实现，没有复制或修改上游源树；不是完整 Plus 方法复现。
+
 2026-12-15 离线 GS 颜色基线使用 torchvision 官方 VGG16 IMAGENET1K_V1 预训练特征，
 只加载 features，所有网络参数冻结。公开下载 URL 与完整 SHA256 固定在
 configs/appearance-feature-lock.json，权重保留数据盘，不随源码分发；依赖沿用既有

@@ -1,0 +1,55 @@
+{
+  "method": "SDXL img2img + InstantStyle-style IP-Adapter blocks + GS-depth ControlNet",
+  "models": {
+    "sdxl": {
+      "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+      "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+      "files": [
+        "model_index.json",
+        "scheduler/scheduler_config.json",
+        "text_encoder/config.json",
+        "text_encoder/model.fp16.safetensors",
+        "text_encoder_2/config.json",
+        "text_encoder_2/model.fp16.safetensors",
+        "tokenizer/merges.txt",
+        "tokenizer/vocab.json",
+        "tokenizer/tokenizer_config.json",
+        "tokenizer/special_tokens_map.json",
+        "tokenizer_2/merges.txt",
+        "tokenizer_2/vocab.json",
+        "tokenizer_2/tokenizer_config.json",
+        "tokenizer_2/special_tokens_map.json",
+        "unet/config.json",
+        "unet/diffusion_pytorch_model.fp16.safetensors",
+        "vae/config.json",
+        "vae/diffusion_pytorch_model.fp16.safetensors"
+      ]
+    },
+    "ip_adapter": {
+      "repo": "h94/IP-Adapter",
+      "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+      "files": [
+        "models/image_encoder/config.json",
+        "models/image_encoder/model.safetensors",
+        "sdxl_models/ip-adapter_sdxl_vit-h.safetensors"
+      ]
+    },
+    "depth_controlnet": {
+      "repo": "diffusers/controlnet-depth-sdxl-1.0-small",
+      "revision": "daf3835d036574dff7c158882e8e77b75b024ee5",
+      "files": [
+        "config.json",
+        "diffusion_pytorch_model.fp16.safetensors"
+      ]
+    },
+    "edge_controlnet": {
+      "repo": "diffusers/controlnet-canny-sdxl-1.0-small",
+      "revision": "edd85f64c5f87dfb6d73762949d9daca16389518",
+      "files": [
+        "config.json",
+        "diffusion_pytorch_model.fp16.safetensors"
+      ]
+    }
+  },
+  "inference_downloads": false
+}
