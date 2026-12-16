@@ -3,6 +3,7 @@ import argparse
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -27,7 +28,13 @@ def main():
     parser.add_argument('--statistics-weight', type=float, default=.5)
     parser.add_argument('--style-weight', type=float, default=1.)
     parser.add_argument('--texture-weight', type=float, default=0.)
-    parser.add_argument('--train-width', type=int, choices=[352, 528], default=352)
+    parser.add_argument('--train-width', type=int, choices=[352, 528, 704], default=352)
+    parser.add_argument('--targets', type=Path, help='Completed balanced StyleID target directory')
+    parser.add_argument('--selection', type=Path, help='Audited original-video key-view selection')
+    parser.add_argument('--pixel-weight', type=float, default=1.)
+    parser.add_argument('--target-feature-weight', type=float, default=.5)
+    parser.add_argument('--tv-weight', type=float, default=.002)
+    parser.add_argument('--initial-palette', type=Path, help='Same-geometry PLY colors for controlled comparisons')
     args = parser.parse_args()
     require_lyra2_environment()
     resources = limit_lyra2_cpu()
@@ -68,6 +75,7 @@ def execute(args, output: Path, resources: dict):
         nnfm_loss,
         total_variation,
     )
+    from backend.services.scene_stylization.supervision import masked_feature_loss, masked_rgb_loss
     from scripts.render_lyra2_comparison import load_cloud
     from scripts.style_appearance_evidence import export_evidence
 
@@ -103,6 +111,27 @@ def execute(args, output: Path, resources: dict):
     train_indices = np.linspace(0, len(poses) - 1, 24).round().astype(int).tolist()
     midpoints = [(a + b) // 2 for a, b in zip(train_indices[:-1], train_indices[1:], strict=True)]
     val_indices = [midpoints[i] for i in np.linspace(0, len(midpoints) - 1, 8).round().astype(int)]
+    target_report = None
+    if args.targets:
+        if args.selection is None:
+            raise ValueError('StyleID targets require an audited key-view selection')
+        selection = json.loads(args.selection.read_text())
+        train_indices, val_indices = selection['train_indices'], selection['held_out_indices']
+        if not train_indices or not val_indices or any(not 0 <= i < len(poses) for i in train_indices + val_indices):
+            raise ValueError('Invalid original-video camera indices')
+        target_report = json.loads((args.targets / 'report.json').read_text())
+        if not target_report['completed'] or target_report.get('content_prefix') != 'video':
+            raise ValueError('Supervise only completed targets from clear original-video frames')
+        if any(r['profile'] != 'balanced' or r['gamma'] != .75 for r in target_report['records']):
+            raise ValueError('This experiment explicitly uses balanced StyleID only')
+        manifest_file = args.selection.parent / 'manifest.json'
+        if sha256_file(manifest_file) != target_report['inputs_manifest_sha256']:
+            raise ValueError('Targets and selection do not share the same prepared inputs')
+        target_inputs = json.loads(manifest_file.read_text())
+        if (target_inputs['selection_sha256'] != sha256_file(args.selection)
+                or target_inputs['source_ply_sha256'] != sha256_file(source / 'scene.ply')
+                or target_inputs['source_camera_sha256'] != sha256_file(args.cameras)):
+            raise ValueError('Target scene, camera or selection provenance mismatch')
     assert not set(train_indices) & set(val_indices)
     train_k = intrinsics.copy()
     train_k[:, 0] *= train_w / width
@@ -151,9 +180,33 @@ def execute(args, output: Path, resources: dict):
             image, alpha = render(original_rgb, index)
             image = image.clamp(0, 1).permute(0, 3, 1, 2)
             cache[index] = {'rgb': image, 'content': encoder(image)[18].detach(), 'alpha': alpha}
+            if target_report is not None:
+                record = next(r for r in target_report['records'] if r['camera_index'] == index)
+                target_file = args.targets / record['file']
+                if sha256_file(target_file) != record['sha256']:
+                    raise ValueError('A StyleID target changed')
+                with Image.open(target_file) as target_image:
+                    pixels_target = np.asarray(target_image.convert('RGB').resize((train_w, train_h), Image.Resampling.LANCZOS)).copy()
+                target = torch.tensor(pixels_target, device='cuda').permute(2, 0, 1)[None].float()/255
+                cache[index].update(target=target, target_features=encoder(target),
+                                    mask=(alpha.permute(0, 3, 1, 2) > .95).float())
         pixels = torch.cat([cache[i]['rgb'].permute(0, 2, 3, 1).reshape(-1, 3)
                             for i in train_indices]).cpu().numpy()
     palette = palette_transform(original_rgb.cpu().numpy(), pixels, reference_array)
+    if target_report is not None:
+        target_pixels = torch.cat([cache[i]['target'].permute(0, 2, 3, 1).reshape(-1, 3)
+                                   for i in train_indices]).cpu().numpy()
+        palette = palette_transform(original_rgb.cpu().numpy(), pixels, target_pixels)
+    if args.initial_palette:
+        from plyfile import PlyData
+
+        from backend.services.scene_stylization.assets import frozen_digest
+
+        initial = PlyData.read(args.initial_palette, mmap='r')['vertex'].data
+        base = PlyData.read(source / 'scene.ply', mmap='r')['vertex'].data
+        if len(initial) != len(base) or frozen_digest(initial) != frozen_digest(base):
+            raise ValueError('Initialization must share every frozen Gaussian field and point order')
+        palette = read_rgb(args.initial_palette).clip(0, 1)
     palette_t = torch.tensor(palette, device='cuda')
     colors = torch.nn.Parameter(palette_t.clone())
     optimizer = torch.optim.Adam([colors], lr=args.learning_rate)
@@ -162,16 +215,27 @@ def execute(args, output: Path, resources: dict):
 
     def losses(image, index):
         features = encoder(image)
-        style = nnfm_loss(features[11], bank)
+        style = nnfm_loss(features[11], bank) if args.style_weight else image.new_zeros(())
         texture = (nnfm_loss(torch.nn.functional.avg_pool2d(features[8], 2), texture_bank)
                    if args.texture_weight else style.new_zeros(()))
         content = content_loss(features[18], cache[index]['content'])
         stats = image_statistics_loss(image, reference)
+        target_rgb = image.new_zeros(())
+        target_feature = image.new_zeros(())
+        if target_report is not None:
+            item = cache[index]
+            target_rgb = masked_rgb_loss(image, item['target'], item['mask'])
+            target_feature = (masked_feature_loss(features[8], item['target_features'][8], item['mask'])
+                              + masked_feature_loss(features[11], item['target_features'][11], item['mask'])) / 2
+            stats = image_statistics_loss(image, item['target'])
         tv = total_variation(image)
         total = (args.style_weight * style + args.texture_weight * texture + args.content_weight * content
-                 + args.statistics_weight * stats + .002 * tv
+                 + args.statistics_weight * stats + args.tv_weight * tv
+                 + (args.pixel_weight * target_rgb + args.target_feature_weight * target_feature
+                    if target_report is not None else 0)
                  + .0001 * (colors - palette_t).square().mean())
-        return total, {'nnfm': style, 'texture_nnfm': texture, 'content': content, 'statistics': stats, 'tv': tv}
+        return total, {'nnfm': style, 'texture_nnfm': texture, 'content': content, 'statistics': stats,
+                       'tv': tv, 'target_rgb': target_rgb, 'target_feature': target_feature}
 
     def evaluate(rgb):
         values = []
@@ -245,10 +309,36 @@ def execute(args, output: Path, resources: dict):
               'feature_network_gradients_absent': True, 'geometry_gradients_absent': True,
               'exported_ply_rgb_round_trip_max_error': round_trip_error,
               'software': {'torch': torch.__version__}, 'quality_metrics_are_training_objectives_not_ground_truth': True}
+    if target_report is not None:
+        report.update(method='balanced StyleID clear-video keyviews; masked RGB + spatial VGG; color-only GS',
+                      target_generation_report_sha256=sha256_file(args.targets / 'report.json'),
+                      selection_sha256=sha256_file(args.selection),
+                      selected_original_video_range=[min(train_indices), max(train_indices)],
+                      target_profile='balanced', target_gamma=.75,
+                      masks='fixed source-render alpha > 0.95; no manual annotations')
+        shutil.copyfile(args.targets / 'report.json', output / 'target-generation-report.json')
+        shutil.copyfile(args.selection, output / 'keyview-selection.json')
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     report['retained_inputs'] = retain_inputs(source, args.style, args.cameras, output)
     report['render_validation'] = export_evidence(render, original_rgb, palette_render, optimized_render,
                                                    output, args.preview_frames, len(poses), val_indices)
+    if target_report is not None:
+        from scripts.compose_lyra2_evidence import sheet
+
+        indices = sorted(train_indices + val_indices)
+        photos, targets, actual = [], [], []
+        for index in indices:
+            with torch.no_grad():
+                photo, _ = render(original_rgb, index, native=True)
+                image, _ = render(optimized_render, index, native=True)
+            result = Image.fromarray(image[0].clamp(0, 1).mul(255).round().byte().cpu().numpy())
+            result.save(output / f'fit-view-{index:03d}.png')
+            actual.append(result)
+            photos.append(Image.fromarray(photo[0].clamp(0, 1).mul(255).round().byte().cpu().numpy()))
+            record = next(r for r in target_report['records'] if r['camera_index'] == index)
+            targets.append(Image.open(args.targets / record['file']).convert('RGB'))
+        sheet([('Source GS', photos), ('StyleID video target', targets), ('Actual exported GS', actual)],
+              [f'{i} '+('train' if i in train_indices else 'held') for i in indices], output / 'target-vs-gs.png')
     report.update(completed=True, total_seconds=time.monotonic() - start,
                   peak_gpu_allocated_bytes=torch.cuda.max_memory_allocated(),
                   peak_gpu_reserved_bytes=torch.cuda.max_memory_reserved())

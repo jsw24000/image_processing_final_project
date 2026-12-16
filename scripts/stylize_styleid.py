@@ -22,9 +22,10 @@ def main():
     parser.add_argument('--inputs', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--indices', type=int, nargs='+', default=[0, 107, 213])
-    parser.add_argument('--profiles', choices=list(GAMMAS), nargs='+', required=True)
+    parser.add_argument('--profiles', choices=list(GAMMAS), nargs='+', default=['balanced'])
     parser.add_argument('--width', type=int, choices=[528, 704], default=528)
     parser.add_argument('--steps', type=int, choices=[20, 50], default=20)
+    parser.add_argument('--content-prefix', choices=['view', 'video'], default='view')
     args = parser.parse_args()
     require_lyra2_environment()
     resources = limit_lyra2_cpu()
@@ -118,7 +119,7 @@ def run(args, root, resources):
         timings['style_inversion_seconds'] = time.monotonic() - begin
         rows = {'source': [], 'roundtrip': [], **{name: [] for name in args.profiles}}
         for index in args.indices:
-            content = Image.open(args.inputs / f'view-{index:03d}.png').convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
+            content = Image.open(args.inputs / f'{args.content_prefix}-{index:03d}.png').convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
             content.save(args.output / f'content-{index:03d}.png')
             rows['source'].append(content)
             wrapper.attn_features = {key: {} for key in style_features}
@@ -173,6 +174,7 @@ def run(args, root, resources):
               'scope': '2D evaluation only; no manual masks, annotations, GS fitting or service',
               'lock': json.loads(LOCK.read_text()), 'inputs_manifest_sha256': sha256_file(args.inputs / 'manifest.json'),
               'indices': args.indices, 'resolution_wh': [width, height], 'style_resolution_wh': list(style.size),
+              'content_prefix': args.content_prefix,
               'steps': args.steps, 'text_prompt': None, 'guidance_scale': 0, 'seed': 42,
               'initial_latent_adain': True, 'injection_layers': [7, 8, 9, 10, 11], 'records': records,
               'timings': timings, 'cpu_resources': resources, 'total_seconds': time.monotonic() - started,
