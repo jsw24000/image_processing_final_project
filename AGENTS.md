@@ -34,11 +34,16 @@ Target: `jsw24000/image_processing_final_project`, branch `main`; no force pushe
 - `backend/pipelines/image_to_3d.py`: Stage 2 orchestration boundary.
 - `backend/services/image_translation/`: CPU references, external image provider,
   validation and Stage 1 orchestration; no CUDA lifecycle here.
-- `backend/services/scene_stylization/`: offline SH0 color-only baseline helpers.
-  Freeze positions, scales, rotations, opacity, count/order and cameras. Use a
-  pinned local frozen VGG checkpoint, not a generative image model. The CLI is
-  `scripts/optimize_gaussian_appearance.py`; no production route is installed.
-  Render exported assets and verify PLY/SPZ frozen fields before claiming success.
+- `backend/services/scene_stylization/`: shared-geometry SH0 appearance helpers.
+  Freeze positions, scales, rotations, opacity, count/order and cameras. The user
+  authorized pinned local StyleID keyframe generation followed by frozen-VGG RGB
+  fitting. POST `/api/jobs/{photo_job_id}/stylize` queues an appearance job from a
+  retained completed single-image Lyra photo job; gamma defaults to balanced 0.75.
+  Reuse the exclusive GPU worker/process group; run each model stage in a serial
+  isolated child. Never invoke standalone evaluation locks inside the API worker.
+  Verify PLY/SPZ frozen fields and decoded point-order color tables before export.
+  Frontend local crossing uses one geometry and two color tables; preserve base
+  opacity and disable LoD until a shared point-index mapping is verified.
 - `scripts/`: installation, real inference, HTTP test and service lifecycle commands.
 - `tests/`: CPU protocol/failure tests; never production-selectable mock inference.
 - `configs/model-lock.json`: source/dependency/weight revisions and license metadata.

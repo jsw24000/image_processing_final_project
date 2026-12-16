@@ -28,7 +28,8 @@ def main():
     parser.add_argument('--statistics-weight', type=float, default=.5)
     parser.add_argument('--style-weight', type=float, default=1.)
     parser.add_argument('--texture-weight', type=float, default=0.)
-    parser.add_argument('--train-width', type=int, choices=[352, 528, 704], default=352)
+    parser.add_argument('--train-width', type=int, choices=[352, 512, 528, 704], default=352)
+    parser.add_argument('--target-gamma', type=float, default=.75)
     parser.add_argument('--targets', type=Path, help='Completed balanced StyleID target directory')
     parser.add_argument('--selection', type=Path, help='Audited original-video key-view selection')
     parser.add_argument('--pixel-weight', type=float, default=1.)
@@ -122,8 +123,11 @@ def execute(args, output: Path, resources: dict):
         target_report = json.loads((args.targets / 'report.json').read_text())
         if not target_report['completed'] or target_report.get('content_prefix') != 'video':
             raise ValueError('Supervise only completed targets from clear original-video frames')
-        if any(r['profile'] != 'balanced' or r['gamma'] != .75 for r in target_report['records']):
-            raise ValueError('This experiment explicitly uses balanced StyleID only')
+        target_gamma = getattr(args, 'target_gamma', .75)
+        target_profile = 'balanced' if target_gamma == .75 else 'custom'
+        if not .3 <= target_gamma <= .95 or any(
+                r['profile'] != target_profile or r['gamma'] != target_gamma for r in target_report['records']):
+            raise ValueError('Target gamma/profile must match the requested appearance')
         manifest_file = args.selection.parent / 'manifest.json'
         if sha256_file(manifest_file) != target_report['inputs_manifest_sha256']:
             raise ValueError('Targets and selection do not share the same prepared inputs')
@@ -310,11 +314,11 @@ def execute(args, output: Path, resources: dict):
               'exported_ply_rgb_round_trip_max_error': round_trip_error,
               'software': {'torch': torch.__version__}, 'quality_metrics_are_training_objectives_not_ground_truth': True}
     if target_report is not None:
-        report.update(method='balanced StyleID clear-video keyviews; masked RGB + spatial VGG; color-only GS',
+        report.update(method='StyleID clear-video keyviews; masked RGB + spatial VGG; color-only GS',
                       target_generation_report_sha256=sha256_file(args.targets / 'report.json'),
                       selection_sha256=sha256_file(args.selection),
                       selected_original_video_range=[min(train_indices), max(train_indices)],
-                      target_profile='balanced', target_gamma=.75,
+                      target_profile=target_profile, target_gamma=target_gamma,
                       masks='fixed source-render alpha > 0.95; no manual annotations')
         shutil.copyfile(args.targets / 'report.json', output / 'target-generation-report.json')
         shutil.copyfile(args.selection, output / 'keyview-selection.json')

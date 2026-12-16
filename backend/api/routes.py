@@ -167,6 +167,38 @@ async def generate_multiview(
             await image.close()
 
 
+@router.get("/style/options", dependencies=Protected, summary="Bounded StyleID appearance controls")
+async def style_options(request: Request):
+    return {"enabled": request.app.state.settings.world_generation_model == "lyra2_dmd",
+            "gamma": {"min": .3, "max": .95, "default": .75,
+                      "presets": {"faithful": .9, "balanced": .75, "painterly": .5, "strong": .3}},
+            "requires": "completed retained single_image Lyra photo job with video and cameras",
+            "stages": ["keyframe_selection", "keyframe_stylization", "appearance_optimization", "appearance_export"],
+            "gamma_requires_new_job": True, "local_crossing_requires_new_job": False}
+
+
+@router.post("/jobs/{job_id}/stylize", status_code=202, response_model=JobAccepted, dependencies=Protected,
+             summary="Queue a shared-geometry painting appearance from a completed realistic Lyra scene")
+async def stylize(job_id: str, request: Request,
+                  painting: Annotated[UploadFile, File(description="Original painting style reference")],
+                  gamma: Annotated[float, Form(ge=.3, le=.95)] = .75):
+    valid_job_id(job_id)
+    if set(await request.form()) - {"painting", "gamma"}:
+        await painting.close()
+        raise HTTPException(422, "Only painting and gamma fields are accepted")
+    settings = request.app.state.settings
+    temporary = settings.data_root / "cache/uploads"
+    temporary.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=temporary) as temp:
+        original, normalized = Path(temp) / "source", Path(temp) / "normalized.png"
+        await save_upload(painting, original, normalized, settings, settings.max_upload_bytes)
+        try:
+            derived = await enqueue(request.app.state.manager.submit_appearance, job_id, normalized, original, gamma)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+    return JobAccepted(job_id=derived)
+
+
 # Look up job_id using request's manager and return JobStatus with relative asset paths.
 @router.get("/jobs/{job_id}", response_model=JobStatus, dependencies=Protected,
             summary="Poll persistent generation state and download paths")
@@ -182,6 +214,8 @@ async def job_status(job_id: str, request: Request):
     return JobStatus(job_id=job_id, status=row["status"], stage=row["stage"],
                      model=json.loads(row["request"]).get("_model", "flashworld"),
                      mode=json.loads(row["request"]).get("mode", "single_image"),
+                     source_job_id=json.loads(row["request"]).get("source_job_id"),
+                     gamma=json.loads(row["request"]).get("gamma"),
                      created_at=row["created"], updated_at=row["updated"], assets=assets,
                      error={"code": code, "message": ERROR_MESSAGES.get(code, ERROR_MESSAGES["generation_failed"])} if code else None,
                      expired=bool(row["expired"]))

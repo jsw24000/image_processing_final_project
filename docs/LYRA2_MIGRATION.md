@@ -68,3 +68,9 @@ Lyra 在独立 `envs/lyra2` 中运行，源码保持干净。模型/环境/缓�
 4. 标准 Lyra PLY 不经过 FlashWorld normalization；核对 opacity/log-scale、wxyz、
    SH 后转换 SPZ v3，通过真实读取器和 PLY/SPZ 实际渲染验证。
 5. 在本地独立测试目录执行真实 HTTP E2E；Stage 1、生产数据库及公网入口保持兼容。
+
+2026-12-16 追加共享几何外观队列：原画写实化后先重建写实GS，再调用
+`/api/jobs/{photoJobId}/stylize` 生成同几何古风外观；gamma默认balanced=.75。
+旧单图/多图/FlashWorld回退保留。新增协议与前端点击穿越交接见
+[API](API.md)及[前端Prompt](FRONTEND_DUAL_APPEARANCE_CODEX_PROMPT.md)。
+真实服务集成验收记录见[双外观报告](DUAL_APPEARANCE_API_VALIDATION_20261216.md)。

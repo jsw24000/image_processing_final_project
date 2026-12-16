@@ -211,3 +211,46 @@ python scripts/test_api.py --base-url "$API_BASE" --image landscape.jpg \
 
 `--job-id ID` 可验证重启后的旧任务，避免重复推理；`--trust-env` 才使用现有代理环境。
 返回相对路径拼接当前 Base URL，因此本地及公网使用同一客户端。
+
+## 共享几何双外观（2026-12-16）
+
+默认前端应按 `realistic → generate(写实图) → jobs/{photoJobId}/stylize(原画)` 顺序调用。
+保留单图/多图入口；不再默认独立重建原画。收费写实化仍需显式操作且不自动重试。
+
+`GET /api/style/options` 需要鉴权，返回可用模型、gamma 范围 `[0.3,0.95]`、默认
+balanced `0.75`、faithful `.9` / painterly `.5` / strong `.3` 等预设。较高 gamma
+保留更多内容 query，只是参数倾向，不能保证语义完全不变。
+
+`POST /api/jobs/{photoJobId}/stylize` 需要鉴权，multipart 仅接受：
+
+| 字段 | 含义 |
+|---|---|
+| painting | 原画 PNG/JPEG，沿用原上传体积、尺寸和安全检查 |
+| gamma | 可选有限浮点数，默认0.75，范围0.3–0.95 |
+
+返回202及独立 job_id。源必须是未过期、已完成、保留视频和重建相机的单图 Lyra
+任务，暂支持704×480和512×512；multiview/未完成/历史FlashWorld/过期源返回409
+，不支持的尺寸同样在入队前拒绝。队列满429，磁盘不足507，监督器不可用503。
+不接受内部文件路径、模型、恢复选项或任意模型超参数。源快照与清理共用锁，复制后
+独立于源任务保留期，源目录不变；每个派生任务按现有策略单独过期。
+
+沿用 `GET /api/jobs/{id}`，新模式为 appearance，增加 source_job_id 和 gamma；旧任务
+字段可空。阶段为 keyframe_selection、keyframe_stylization、appearance_optimization、
+appearance_export。不提供虚构进度。使用同一个持久化队列、单独占GPU进程组、超时与
+重启恢复。完整报告及模型路径只保留在服务器，不经状态接口公开。
+
+完成后 assets：spz/ply/metadata/preview 为写实基础资产，painting_spz/painting_ply/
+painting_preview 为古风；appearance_manifest、photo_colors、painting_colors 用于局部
+交互。继续从返回的相对URL认证下载，支持Range。manifest 中相对文件名仅在该job的
+allowlist中解析；未完成任务不得读取半成品。
+
+颜色表为基础SPZ解码顺序的N×RGBA8，A=255占位不参与透明度，RGB是已解码SH0
+颜色（不附加sRGB变换）。包内校验PLY全部非颜色字段，以及两SPZ位置/尺度/旋转/
+透明度/点序完全相等；另检查PLY→SPZ位置误差。manifest附文件大小和SHA256。
+前端必须确认其解码器保留原始核ID，禁止把排序/LoD索引误作颜色索引。
+
+gamma 调整只新增派生任务，不重复写实化/视频/几何重建。浏览器整体切换和局部穿越
+使用两套颜色混合，不需要新任务。三维球半径以稳健场景对角线为基准，未知物理尺度
+为null；方案、渲染器限制与完整实施步骤见
+[前端Codex Prompt](FRONTEND_DUAL_APPEARANCE_CODEX_PROMPT.md)。前端在另一台机器，
+该文档是交接，不能当作浏览器实现或笔记本性能验收。

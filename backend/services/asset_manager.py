@@ -5,6 +5,12 @@ import struct
 from pathlib import Path
 
 ASSET_TYPES = {
+    "painting.spz": "application/octet-stream",
+    "painting.ply": "application/octet-stream",
+    "painting-preview.mp4": "video/mp4",
+    "dual-appearance.json": "application/json",
+    "photo-colors.bin": "application/octet-stream",
+    "painting-colors.bin": "application/octet-stream",
     "scene.spz": "application/octet-stream",
     "scene.ply": "application/octet-stream",
     "metadata.json": "application/json",

@@ -23,7 +23,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--indices', type=int, nargs='+', default=[0, 107, 213])
     parser.add_argument('--profiles', choices=list(GAMMAS), nargs='+', default=['balanced'])
-    parser.add_argument('--width', type=int, choices=[528, 704], default=528)
+    parser.add_argument('--width', type=int, choices=[512, 528, 704], default=528)
+    parser.add_argument('--gamma', type=float, help='Custom Q preservation, bounded 0.3 to 0.95')
     parser.add_argument('--steps', type=int, choices=[20, 50], default=20)
     parser.add_argument('--content-prefix', choices=['view', 'video'], default='view')
     args = parser.parse_args()
@@ -51,6 +52,13 @@ def run(args, root, resources):
 
     from scripts.compose_lyra2_evidence import sheet
 
+    gammas = dict(GAMMAS)
+    if getattr(args, 'gamma', None) is not None:
+        if not .3 <= args.gamma <= .95:
+            raise ValueError('Gamma must be between 0.3 and 0.95')
+        name = 'balanced' if args.gamma == .75 else 'custom'
+        gammas[name] = args.gamma
+        args.profiles = [name]
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
     torch.manual_seed(42)
@@ -92,7 +100,8 @@ def run(args, root, resources):
     module.tokenizer, module.text_encoder, module.device = tokenizer, encoder, 'cuda'
     module.guidance_scale = 0.
     condition = wrapper.get_text_condition(None)
-    width, height = args.width, args.width * 15 // 22
+    native_h, native_w = prepared.get('native_resolution_hw', [480, 704])
+    width, height = args.width, max(8, round(args.width * native_h / native_w / 8) * 8)
     reference = Image.open(args.inputs / 'style.png').convert('RGB')
     style_height = max(8, round(width * reference.height / reference.width / 8) * 8)
     style = reference.resize((width, style_height), Image.Resampling.LANCZOS)
@@ -143,7 +152,7 @@ def run(args, root, resources):
                 for name in style_features}
             for name in args.profiles:
                 print('StyleID', name, index, flush=True)
-                wrapper.style_transfer_params['gamma'] = GAMMAS[name]
+                wrapper.style_transfer_params['gamma'] = gammas[name]
                 wrapper.trigger_modify_qkv = True
                 initial = ((content_latent - content_latent.mean(dim=(2, 3), keepdim=True))
                            / (content_latent.std(dim=(2, 3), keepdim=True) + 1e-4)
@@ -162,7 +171,7 @@ def run(args, root, resources):
                 file = folder / f'view-{index:03d}.png'
                 result.save(file)
                 rows[name].append(result)
-                records.append({'profile': name, 'gamma': GAMMAS[name], 'tau': 1.5, 'camera_index': index,
+                records.append({'profile': name, 'gamma': gammas[name], 'tau': 1.5, 'camera_index': index,
                                 'seconds': seconds, 'file': str(file.relative_to(args.output)), 'sha256': sha256_file(file)})
                 (args.output / 'records.json').write_text(json.dumps(records, indent=2) + '\n')
             wrapper.trigger_modify_qkv = False

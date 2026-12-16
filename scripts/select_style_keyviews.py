@@ -64,7 +64,8 @@ def run(args, resources):
             raise ValueError('Video frame/camera correspondence is not identity')
     cap = cv2.VideoCapture(str(args.video))
     count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    if count != len(poses) or (int(cap.get(3)), int(cap.get(4))) != (704, 480):
+    height, width = original['native_resolution_hw']
+    if count != len(poses) or (int(cap.get(3)), int(cap.get(4))) != (width, height):
         raise ValueError('Original video and reconstructed camera grid disagree')
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     cloud = load_cloud(source / 'source-scene.ply')
@@ -74,7 +75,7 @@ def run(args, resources):
         k[:2] *= scale
         with torch.no_grad():
             image, alpha, _ = rasterization(**cloud, viewmats=torch.tensor(poses[index:index+1], device='cuda'),
-                Ks=torch.tensor(k[None], device='cuda'), width=round(704*scale), height=round(480*scale),
+                Ks=torch.tensor(k[None], device='cuda'), width=round(width*scale), height=round(height*scale),
                 render_mode='RGB+ED', backgrounds=torch.ones(1, 3, device='cuda'), packed=False)
         return image[0].cpu().numpy(), alpha[0, ..., 0].cpu().numpy()
 
@@ -92,12 +93,13 @@ def run(args, resources):
         if index % 4 == 0:
             rendered, alpha = render(index, .5)
             rgb = (rendered[..., :3].clip(0, 1)*255).round().astype(np.uint8)
-            video = cv2.cvtColor(cv2.resize(bgr, (352, 240), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+            video = cv2.cvtColor(cv2.resize(bgr, (round(width*.5), round(height*.5)), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
             valid = (alpha > .95) & np.isfinite(rendered[..., 3]) & (rendered[..., 3] > 0)
-            valid[:24] = False
-            valid[-24:] = False
-            valid[:, :35] = False
-            valid[:, -35:] = False
+            my, mx = max(1, round(height*.05)), max(1, round(width*.05))
+            valid[:my] = False
+            valid[-my:] = False
+            valid[:, :mx] = False
+            valid[:, -mx:] = False
             if valid.any():
                 foreground = valid & (rendered[..., 3] <= np.percentile(rendered[..., 3][valid], 65))
             else:
@@ -117,6 +119,8 @@ def run(args, resources):
         raise ValueError('Original video did not fully decode')
     (args.output / 'quality-records.json').write_text(json.dumps(records, indent=2)+'\n')
     selection = select_keyviews(records, count)
+    if getattr(args, 'dense', False):
+        selection = densify_keyviews(selection)
     if args.densify_from:
         if (original.get('selection_sha256') != sha256_file(args.densify_from)
                 or original.get('video_sha256') != sha256_file(args.video)):

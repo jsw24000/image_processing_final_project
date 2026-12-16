@@ -51,6 +51,17 @@ def run_worker(connection, settings):
             job_id = payload.pop("_job_id", "unavailable")
             model = payload.pop("_model", "flashworld")
             try:
+                if payload.get("mode") == "appearance":
+                    if model != "lyra2_dmd":
+                        raise ValueError("Appearance transfer requires Lyra geometry")
+                    if adapter is not None:
+                        adapter.unload()
+                        adapter, selected = None, None
+                    from backend.services.scene_stylization.appearance_job import run_appearance
+                    connection.send({"ready": False})
+                    result = run_appearance(payload, settings, lambda stage: connection.send({"stage": stage}))
+                    connection.send({"result": result})
+                    continue
                 if payload.get("resume_from_job_id") is not None and model != "lyra2_dmd":
                     raise ValueError("Reconstruction recovery requires the persisted Lyra model")
                 if payload.get("mode") == "multiview" and model != "lyra2_dmd":

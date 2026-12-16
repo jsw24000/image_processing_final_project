@@ -101,6 +101,66 @@ class JobManager:
             raise ValueError("Invalid multiview input count")
         return self._submit(image_paths, original_images, "", 42, "multiview", "multiview")
 
+    def submit_appearance(self, source_job_id: str, painting: Path, original: Path, gamma: float):
+        """Snapshot a completed photo job under the pruning lock; never mutate its files."""
+        if not .3 <= gamma <= .95:
+            raise ValueError("Gamma must be between 0.3 and 0.95")
+        with self.lock:
+            if not self.thread or not self.thread.is_alive() or self.stop_event.is_set():
+                raise WorkerUnavailableError
+            row = self.get(source_job_id)
+            if row is None:
+                raise ValueError("Source job not found")
+            request = json.loads(row["request"])
+            if (row["status"] != "completed" or row["expired"]
+                    or request.get("_model", "flashworld") != "lyra2_dmd"
+                    or request.get("mode", "single_image") != "single_image"):
+                raise ValueError("Use a retained completed single-image Lyra photo job")
+            source = self.settings.jobs_dir / source_job_id
+            names = ["output/scene.ply", "output/scene.spz", "output/metadata.json",
+                     "lyra/generated/first_frame.mp4", "lyra/scene_cameras.npz"]
+            for name in names:
+                path = source / name
+                if path.is_symlink() or not path.is_file() or path.resolve() != path:
+                    raise ValueError("Source video, cameras or Gaussian assets are unavailable")
+            try:
+                metadata = json.loads((source / "output/metadata.json").read_text())
+                resolution = tuple(metadata["parameters"]["resolution"][1:])
+            except (ValueError, KeyError, TypeError):
+                raise ValueError("Source scene metadata is invalid") from None
+            if resolution not in {(480, 704), (512, 512)}:
+                raise ValueError("Appearance fitting supports 704x480 or 512x512 scenes")
+            required = sum((source / n).stat().st_size for n in names)
+            if shutil.disk_usage(self.settings.data_root).free < self.settings.min_free_bytes + required + 3*1024**3:
+                raise StorageFullError
+            with self.connect() as db:
+                if db.execute("SELECT count(*) FROM jobs WHERE status='queued'").fetchone()[0] >= self.settings.queue_capacity:
+                    raise QueueFullError
+                job_id = uuid.uuid4().hex
+                folder = self.settings.jobs_dir / job_id
+                folder.mkdir(mode=0o700)
+                try:
+                    for name in names + ["output/" + n for n in (
+                            "preview.mp4", "input.png", "view_input.png", "view_start.png", "view_end.png")
+                            if (source / "output" / n).is_file()]:
+                        src, dst = source / name, folder / name
+                        if src.is_symlink() or src.resolve() != src:
+                            raise ValueError("Invalid source asset")
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(src, dst)
+                    shutil.copyfile(painting, folder / "painting.png")
+                    shutil.copyfile(original, folder / "painting-original")
+                    payload = {"mode": "appearance", "_model": "lyra2_dmd", "gamma": gamma,
+                               "source_job_id": source_job_id, "output_dir": str(folder / "output")}
+                    now = time.time()
+                    db.execute("INSERT INTO jobs(id,status,created,updated,request) VALUES(?,?,?,?,?)",
+                               (job_id, "queued", now, now, json.dumps(payload)))
+                except Exception:
+                    shutil.rmtree(folder)
+                    raise
+            self.wake.set()
+            return job_id
+
     def _submit(self, image_paths, original_images, prompt, seed, trajectory, mode):
         with self.lock:
             if not self.thread or not self.thread.is_alive() or self.stop_event.is_set():

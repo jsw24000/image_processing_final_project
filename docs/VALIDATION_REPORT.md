@@ -357,3 +357,17 @@ Ruff 通过；生产 API/Worker 未变，不重复无关 HTTP 推理，服务保
 观察到纸色/墨色及纹理变化，原画皴法、树叶和建筑线条尚未充分迁移。损失与内容
 保真存在权衡，未建立最终高质量风格重建结论。完整参数、固定权重 SHA、复现命令、
 文件及限制见[基线实测报告](GS_APPEARANCE_BASELINE_20261215.md)。
+
+## 2026-12-16：共享几何古风外观服务与前端交接
+
+新增认证style/options及jobs/{photoJobId}/stylize，先写实GS再风格化、gamma默认
+balanced=.75，范围.3–.95；保留原单图/多图及FlashWorld回退。真实StyleID+GS队列
+704×480默认/自定义.65与512×512三次通过，约148.463/149.597/128.606秒；各自又经
+真实loopback TCP单worker下载全部资产并校验SHA、401与206。未调用收费接口或重跑
+DMD/DA3。110项CPU回归及Ruff通过；失败尝试和父命令中断记录保留。
+
+PLY/SPZ冻结几何/透明度/点序，提供双RGBA8颜色表和交互manifest。前端建议左键拾取
+后固定三维软球混色，首版禁用无共享索引的LoD；笔记本实现与FPS未验收。生产API仍
+关闭，临时服务已关闭。设置、计时/显存范围、命令和限制见
+[双外观API实测](DUAL_APPEARANCE_API_VALIDATION_20261216.md)，实施交接见
+[前端Codex Prompt](FRONTEND_DUAL_APPEARANCE_CODEX_PROMPT.md)。
