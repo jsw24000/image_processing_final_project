@@ -76,31 +76,37 @@ def test_frame_count_must_match_autoregressive_chunks(frames):
         build_trajectory("forward", frames, 1., np.eye(3))
 
 
-def test_padding_preserves_composition_and_transforms_intrinsics(tmp_path):
-    source = tmp_path / "wide.png"
-    pixels = np.zeros((100, 200, 3), dtype=np.uint8)
-    pixels[:50] = [200, 30, 10]
-    pixels[50:] = [10, 40, 180]
+@pytest.mark.parametrize("source_size,target", [((640, 1040), (512, 512)),
+    ((3000, 400), (704, 480)), ((400, 3000), (512, 512)), ((800, 800), (512, 512)),
+    ((1024, 688), (704, 480)), ((200, 100), (832, 480))])
+def test_affine_retains_full_image_without_borders_and_transforms_intrinsics(tmp_path, source_size, target):
+    w, h = source_size
+    # Coordinate ramps expose replicated columns/rows and incorrect crop origins.
+    pixels = np.zeros((h, w, 3), dtype=np.uint8)
+    pixels[..., 0] = np.linspace(0, 255, w).astype(np.uint8)[None, :]
+    pixels[..., 1] = np.linspace(0, 255, h).astype(np.uint8)[:, None]
+    source = tmp_path / "input.png"
     Image.fromarray(pixels).save(source)
-    result, k, metadata, encoding = prepare_image(source)
-    assert result.size == (832, 480) and encoding == "PNG"
-    assert metadata["crop_xyxy"] == [0, 0, 200, 100]
-    assert metadata["padding_ltrb"] == [0, 32, 0, 32]
-    np.testing.assert_allclose(k[:2, 2], [416, 240])
-    actual = np.asarray(result)
-    np.testing.assert_array_equal(actual[0], actual[32])
-    np.testing.assert_array_equal(actual[-1], actual[-33])
-    assert metadata["source_camera_calibration"] is None
-
-
-def test_near_landscape_aspect_preserves_edges_with_minimal_padding(tmp_path):
-    source = tmp_path / "landscape.png"
-    Image.new("RGB", (1024, 688), "green").save(source)
-    result, k, metadata, _ = prepare_image(source, width=704, height=480)
-    assert result.size == (704, 480)
-    assert metadata["crop_xyxy"] == [0, 0, 1024, 688]
-    assert metadata["padding_ltrb"] == [0, 3, 0, 4]
+    result, k, metadata, encoding = prepare_image(source, width=target[0], height=target[1])
+    assert result.size == target and encoding == "PNG"
+    assert metadata["padding_ltrb"] == [0, 0, 0, 0] and metadata["padding_mode"] == "none"
+    left, top, right, bottom = metadata["crop_xyxy"]
+    assert [left, top, right, bottom] == [0, 0, w, h]
     transform = np.asarray(metadata["source_to_model_pixels"])
-    np.testing.assert_allclose(transform @ [0, 0, 1], [0, 3, 1])
-    np.testing.assert_allclose(transform @ [1024, 688, 1], [704, 476, 1])
-    assert k[0, 0] > 0 and k[1, 1] > 0
+    np.testing.assert_allclose(transform @ [left, top, 1], [0, 0, 1], atol=1e-10)
+    np.testing.assert_allclose(transform @ [right, bottom, 1], [*target, 1], atol=1e-10)
+    np.testing.assert_allclose([transform[0, 0], transform[1, 1]], [target[0]/w, target[1]/h])
+    np.testing.assert_allclose(k[:2, 2], np.asarray(target)/2)
+    actual = np.asarray(result)
+    assert actual[actual.shape[0]//2, 0, 0] < actual[actual.shape[0]//2, 10, 0]
+    assert actual[0, actual.shape[1]//2, 1] < actual[10, actual.shape[1]//2, 1]
+    assert metadata["retained_area_fraction"] == 1.0
+
+
+def test_portrait_affine_preserves_all_content_without_side_bands(tmp_path):
+    source = tmp_path / "tall.png"
+    Image.new("RGB", (640, 1040), "green").save(source)
+    _, _, metadata, _ = prepare_image(source, width=512, height=512)
+    assert metadata["crop_xyxy"] == [0, 0, 640, 1040]
+    assert metadata["retained_area_fraction"] == 1.0
+    assert metadata["aspect_stretch_x_over_y"] == pytest.approx(1040/640)

@@ -53,7 +53,7 @@ def build_trajectory(preset: str, frames: int, depth_scale: float, intrinsics: n
 
 
 def prepare_image(path: Path, width: int = 832, height: int = 480, source_hfov: float = 70):
-    """Contain plus replicated edges: no center crop or hidden aspect distortion."""
+    """Full-image affine scaling: no cropping or padding; aspect distortion is recorded."""
     with Image.open(path) as original:
         if original.format not in {"PNG", "JPEG"}:
             raise ValueError("Use an actual PNG or JPEG input")
@@ -61,28 +61,28 @@ def prepare_image(path: Path, width: int = 832, height: int = 480, source_hfov: 
         raw_size = list(original.size)
         image = ImageOps.exif_transpose(original).convert("RGB")
     source_w, source_h = image.size
-    scale = min(width / source_w, height / source_h)
-    resized_w = min(width, max(1, round(source_w * scale)))
-    resized_h = min(height, max(1, round(source_h * scale)))
-    resized = image.resize((resized_w, resized_h), Image.Resampling.LANCZOS)
-    left, top = (width - resized_w) // 2, (height - resized_h) // 2
-    right, bottom = width - resized_w - left, height - resized_h - top
-    pixels = np.pad(np.asarray(resized), ((top, bottom), (left, right), (0, 0)), mode="edge")
+    if min(width, height, source_w, source_h) <= 0:
+        raise ValueError("Image dimensions must be positive")
+    # Independent affine scales retain every source pixel without synthetic
+    # borders. Aspect distortion is explicit, recorded and shared by depth/video.
+    result = image.resize((width, height), Image.Resampling.LANCZOS)
+    sx, sy = width / source_w, height / source_h
     focal = source_w / (2 * math.tan(math.radians(source_hfov) / 2))
     source_k = np.array([[focal, 0, source_w / 2], [0, focal, source_h / 2], [0, 0, 1.]])
-    resize_and_pad = np.array([[resized_w / source_w, 0, left],
-                               [0, resized_h / source_h, top], [0, 0, 1.]])
-    k = resize_and_pad @ source_k
+    transform = np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1.]])
+    k = transform @ source_k
     metadata = {"source_size_before_exif": raw_size, "source_size": [source_w, source_h],
-                "output_size": [width, height], "resized_size": [resized_w, resized_h],
-                "crop_xyxy": [0, 0, source_w, source_h],
-                "padding_ltrb": [left, top, right, bottom], "padding_mode": "edge",
-                "source_to_model_pixels": resize_and_pad.tolist(),
+                "output_size": [width, height], "resized_size": [width, height],
+                "policy": "full_image_affine_resize_v2", "crop_xyxy": [0, 0, source_w, source_h],
+                "retained_area_fraction": 1.0,
+                "scale_xy": [sx, sy], "aspect_stretch_x_over_y": sx / sy,
+                "padding_ltrb": [0, 0, 0, 0], "padding_mode": "none",
+                "source_to_model_pixels": transform.tolist(),
                 "assumed_source_horizontal_fov_degrees": source_hfov,
-                "intrinsics_provenance": "assumed source FOV transformed through resize/padding",
+                "intrinsics_provenance": "assumed source FOV transformed through independent X/Y scaling",
                 "source_camera_calibration": None,
-                "limitation": "replicated edge bands preserve composition but may affect generated geometry"}
-    return Image.fromarray(pixels), k, metadata, encoding
+                "limitation": "independent X/Y scaling changes object proportions; reconstruction is in the resized image frame"}
+    return result, k, metadata, encoding
 
 
 def main():

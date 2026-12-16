@@ -182,8 +182,10 @@ before claiming a preset was executed. Reduced point count does not prove better
 geometry or a measured laptop FPS gain. Keep per-job actual settings in metadata.
 An omitted trajectory may use LYRA2_DEFAULT_TRAJECTORY; an explicit trajectory
 always wins and the FlashWorld omitted default remains landscape.
-The auto resolution policy chooses only 512x512 or 704x480 to reduce replicated
-bands on square inputs; it does not guarantee zero padding for every aspect ratio.
+The auto resolution policy chooses only 512x512 or 704x480 after EXIF orientation.
+Single-image Lyra preprocessing uses full-image affine resizing without cropping or
+padding. Preserve scale_xy/source_to_model_pixels and report aspect distortion;
+this avoids artificial replicated bands but can change object proportions.
 Direct multi-image reconstruction uses POST /api/generate/multiview with repeated
 images fields (default 2-8, combined existing upload budget); it skips DMD/ViPE and
 uses the same released DA3 checkpoint. Persist mode=multiview with the Lyra model,

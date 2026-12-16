@@ -371,3 +371,29 @@ PLY/SPZ冻结几何/透明度/点序，提供双RGBA8颜色表和交互manifest�
 关闭，临时服务已关闭。设置、计时/显存范围、命令和限制见
 [双外观API实测](DUAL_APPEARANCE_API_VALIDATION_20261216.md)，实施交接见
 [前端Codex Prompt](FRONTEND_DUAL_APPEARANCE_CODEX_PROMPT.md)。
+
+## 瘦高图重复条纹：整图仿射预处理修正
+
+用户要求保留整张图，明确选择横纵独立缩放。原写实任务e3f80266…的640×1040图片，
+旧路径缩放315×512，再左右复制98/99列；输入图和视频0/160/320帧已实际查看，
+条纹先于视频出现，视频把它解释为墙状结构。新策略为full_image_affine_resize_v2：
+整图直接512×512，sx=.8、sy=.4923076923，相对横向展宽1.625倍；无crop、无pad、
+保留面积100%。已查看新输入图，未再出现原两侧复制色条。不能据此保证生成几何。
+
+auto尺寸仍仅512×512/704×480，新增EXIF方向一致处理。仿射矩阵也作用于假设源K；
+生产深度路径则继续对精确同一预处理像素估计MoGe相机，不套用旧补边K。新增测试覆盖
+瘦高、超宽、方图、普通横图、完整图边界映射、独立sx/sy、像素边缘非复制和EXIF。
+116项CPU回归与Ruff通过。`/api/preprocess`仍保持字节透传，不改变Stage1/FlashWorld。
+
+真实测试仅运行原瘦高写实图的GPU MoGe首帧深度及相机/轨迹准备，没有重跑DMD、DA3、
+GS外观拟合或收费API，没有下载。CPU[127]/线程1/nice10；MoGe加载7.430s，推理2.135s，
+PyTorch allocated峰值2869897216 bytes，reserved3024093184 bytes；有效深度像素169396。
+证据位于数据盘 `assets/lyra2_validation/affine-preprocessing-20261217/lyra-depth` 和
+`lyra-inputs`，源历史文件未改。历史证据里的MoGe provenance仍沿用旧文案“padded”，
+本次preprocessing明确padding_mode=none；已将新代码文案改为preprocessed。
+
+执行方法：source scripts/lyra2_env.sh 后，以该任务upload.png分别调用
+scripts/estimate_lyra2_depth.py（--resolution 512,512 --device cuda），再将depth.json
+传给scripts/prepare_lyra2_inputs.py的--depth-report（--resolution 512,512 --frames 81）。
+确认队列空闲后短暂停止本项目API释放worker，深度验证结束恢复API，ngrok保持运行。
+此次验证只证明新输入、首帧深度和准备阶段兼容，尚未验证完整新视频/GS画质收益。

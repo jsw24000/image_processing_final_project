@@ -74,3 +74,9 @@ Lyra 在独立 `envs/lyra2` 中运行，源码保持干净。模型/环境/缓�
 旧单图/多图/FlashWorld回退保留。新增协议与前端点击穿越交接见
 [API](API.md)及[前端Prompt](FRONTEND_DUAL_APPEARANCE_CODEX_PROMPT.md)。
 真实服务集成验收记录见[双外观报告](DUAL_APPEARANCE_API_VALIDATION_20261216.md)。
+
+后续瘦高图条纹修正：单图模型输入改为 `full_image_affine_resize_v2`，保留全部图像，
+横纵独立仿射缩放到现有512×512或704×480网格，不裁切也不补边。auto在EXIF旋转后
+选择长宽比变化较小的已验证尺寸。代价是物体比例可能改变，不能描述为原比例或
+度量几何恢复。实际scale_xy、比例变化、完整源图范围及像素变换矩阵均记录到
+preparation/depth元数据。历史任务不改写，旧坏GS也不会自动修复。

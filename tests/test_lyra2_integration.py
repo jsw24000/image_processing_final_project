@@ -101,7 +101,8 @@ def test_square_auto_resolution_removes_replicated_columns_and_keeps_landscape(t
     assert resolve_resolution("480,832", square) == "480,832"
     _, _, old, _ = prepare_image(square, width=704, height=480)
     _, _, fixed, _ = prepare_image(square, width=512, height=512)
-    assert old["padding_ltrb"] == [112, 0, 112, 0]
+    assert old["padding_ltrb"] == [0, 0, 0, 0]
+    assert old["retained_area_fraction"] == 1
     assert fixed["padding_ltrb"] == [0, 0, 0, 0]
     assert fixed["crop_xyxy"] == [0, 0, 800, 800]
     monkeypatch.setenv("LYRA2_FRAMES", "481")
@@ -252,3 +253,14 @@ def test_adapter_transmits_only_trusted_cli_request(tmp_path, monkeypatch):
     adapter.generate(replace(request, trajectory="lookback", resume_from_job_id="c" * 32), lambda value: None)
     retained = json.loads((job / "lyra-request.json").read_text())
     assert retained["frames"] == 481 and retained["resolution"] == spec["resolution"]
+
+
+def test_auto_resolution_respects_exif_rotation(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "rotated.jpg"
+    image = Image.new("RGB", (1200, 600))
+    exif = Image.Exif()
+    exif[274] = 6
+    image.save(path, exif=exif)
+    assert resolve_resolution("auto", path) == "512,512"

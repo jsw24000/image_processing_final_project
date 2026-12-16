@@ -15,15 +15,15 @@ STAGES = {"preprocessing", "loading_model", "video_generation", "pose_estimation
 
 
 def resolve_resolution(configured: str, image_path: Path) -> str:
-    """Use tested bounded shapes; near-square inputs should not invent wide edge bands."""
+    """Choose a tested shape minimizing affine aspect distortion after EXIF rotation."""
     if configured != "auto":
         return configured
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     with Image.open(image_path) as image:
-        width, height = image.size
-    # Keep the existing landscape profile. The square profile is evaluated separately;
-    # this policy does not claim support for arbitrary aspect ratios or resolutions.
+        width, height = ImageOps.exif_transpose(image).size
+    # Bound inference to the validated landscape/square grids; choose the smaller
+    # multiplicative aspect distortion, including for portrait sources.
     candidates = [(480, 704), (512, 512)]
     h, w = max(candidates, key=lambda hw: min(hw[1] / width, hw[0] / height) ** 2
                * width * height / (hw[0] * hw[1]))

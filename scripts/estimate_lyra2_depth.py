@@ -91,7 +91,7 @@ def main():
               "depth_provenance": "estimated_moge", "nominal_depth": float(quantiles[2]),
               "depth_percentiles_5_25_50_75_95": quantiles.tolist(),
               "valid_content_pixels": int(valid.sum()), "intrinsics": k.tolist(),
-              "intrinsics_provenance": "MoGe v1 estimated on the exact padded model input",
+              "intrinsics_provenance": "MoGe v1 estimated on the exact preprocessed model input",
               "metric_scale": None, "physical_world_up": None,
               "device": args.device, "load_seconds": load_seconds, "inference_seconds": inference_seconds,
               "peak_allocated_bytes": torch.cuda.max_memory_allocated() if args.device == "cuda" else None,
