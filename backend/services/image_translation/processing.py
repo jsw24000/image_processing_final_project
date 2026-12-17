@@ -116,8 +116,15 @@ def build_prompt(names):
 
 
 def process(data: bytes, config=Config()):
+    """Reproduce the original handoff algorithm without model inference."""
     start = perf_counter()
     original, input_size = decode(data, config.max_side)
+    return process_rgb(original, config, input_size, len(data), start)
+
+
+def process_rgb(original: np.ndarray, config: Config, input_size: tuple[int, int],
+                input_bytes: int, start: float, *, sr_applied: bool = False):
+    """Derive all references from the same RGB pixels, retaining source metadata."""
     images = {'original': original}
     working = original.copy()
     if config.clahe:
@@ -145,7 +152,8 @@ def process(data: bytes, config=Config()):
         names.append('edge_fused')
     metadata = {'config': asdict(config), 'input_size': input_size,
                 'output_size': (working.shape[1], working.shape[0]), 'wavelet_level': level,
-                'reference_order': names, 'input_bytes': len(data),
+                'reference_order': names, 'input_bytes': input_bytes,
+                'super_resolution': 'RealESRGAN_x2plus' if sr_applied else None,
                 'processing_seconds': perf_counter() - start,
                 'residual_luminance_rms': float(np.sqrt(np.mean(residual ** 2))) if residual is not None else None}
     files = {name + '.png': png(im) for name, im in images.items()}

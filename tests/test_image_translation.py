@@ -57,8 +57,31 @@ def test_image_validation_and_limits_are_shared_with_settings(tmp_path):
 
 
 def provider_settings(tmp_path, **options):
+    options.setdefault("image_sr_enabled", False)  # Provider protocol tests need no model files.
     return make_settings(tmp_path, image_api_base_url="https://provider.example/v1",
                          image_api_key="test-provider-secret", image_model="gpt-image-2", **options)
+
+
+def test_realistic_missing_sr_weights_only_blocks_small_paintings(tmp_path):
+    calls = []
+    png = image_bytes()
+
+    def vendor(request):
+        calls.append(request)
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(png).decode()}]})
+
+    settings = provider_settings(tmp_path, image_sr_enabled=True, image_sr_weights=tmp_path / "missing.pth")
+    with TestClient(make_app(settings)) as client:
+        client.app.state.image_translation = ImageTranslationService(
+            settings, ImageProvider(settings, httpx.MockTransport(vendor)))
+        small = {"image": ("small.png", png, "image/png")}
+        assert client.post("/api/preprocess", headers=HEADERS, files=small).content == png
+        response = client.post("/api/realistic", headers=HEADERS, files=small)
+        assert response.status_code == 503 and "missing.pth" not in response.text
+        assert not calls
+        large = {"image": ("large.png", image_bytes((513, 96)), "image/png")}
+        assert client.post("/api/realistic", headers=HEADERS, files=large).status_code == 200
+        assert len(calls) == 1
 
 
 def test_realistic_frontend_chain_and_provider_multipart(tmp_path):
@@ -191,7 +214,7 @@ def test_provider_image_url_does_not_receive_credentials(tmp_path):
 
     settings = provider_settings(tmp_path)
     provider = ImageProvider(settings, httpx.MockTransport(vendor))
-    references, metadata = prepare_references(image_bytes())
+    references, metadata = asyncio.run(prepare_references(image_bytes(), settings))
     with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
         result = asyncio.run(provider.generate(references, metadata["reference_order"]))
     assert len(requests) == 2
@@ -199,8 +222,8 @@ def test_provider_image_url_does_not_receive_credentials(tmp_path):
         assert image.format == "PNG"
 
 
-def test_reference_algorithm_and_public_download_boundary():
-    files, metadata = prepare_references(image_bytes((128, 96)))
+def test_reference_algorithm_and_public_download_boundary(tmp_path):
+    files, metadata = asyncio.run(prepare_references(image_bytes((128, 96)), provider_settings(tmp_path)))
     assert metadata["reference_order"] == ["original", "structure", "edge_fused"]
     for name in metadata["reference_order"]:
         with Image.open(io.BytesIO(files[name + ".png"])) as image:

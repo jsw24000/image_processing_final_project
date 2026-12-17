@@ -104,8 +104,8 @@ async def preprocess(request: Request, image: Annotated[UploadFile, File(descrip
              response_class=Response,
              responses={200: {"content": {"image/png": {}}},
                         502: {"description": "Provider or generated-image failure"},
-                        503: {"description": "Provider is not configured"},
-                        504: {"description": "Provider timed out; do not automatically retry"}})
+                        503: {"description": "Provider or required image processing is unavailable"},
+                        504: {"description": "Image translation timed out; do not automatically retry"}})
 async def realistic(request: Request, image: Annotated[UploadFile, File(description="Original painting")]):
     return await handle_image(image, request.app.state.image_translation, translate=True)
 

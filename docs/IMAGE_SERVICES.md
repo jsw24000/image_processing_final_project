@@ -14,15 +14,25 @@
 - processing.py 保留队友的小波、边缘、参考图与提示词算法，仅用于写实化内部。
 - provider.py 调用 OpenAI-compatible multipart image edits，兼容 base64/HTTPS
   图片响应。下载不携带供应商密钥，不跟随重定向或下载私网地址，限制响应体积。
-- service.py 管理校验、Settings、线程内 CPU 处理、异步请求、并发限制与安全错误。
+- service.py 管理校验、Settings、参考图处理、异步请求、并发限制与安全错误。
+- super_resolution.py 负责启动和回收独立 CPU 子进程，realesrgan.py 只在子进程中加载模型。
 - backend/api/image_handlers.py 管理上传和 HTTP 响应，复用既有鉴权与流式请求体限制。
 
 `POST /api/preprocess` 校验并保留源文件每个字节；JPEG 返回 image/jpeg，PNG 返回
 image/png。原图、EXIF、尺寸、像素和元数据均不改变，不调用生图供应商。
 
-`POST /api/realistic` 内部缩小到最长边不超过 1024，使用 Lab 亮度 db4 小波、最多
-三级重建（0.8/0.5/0.2）及多尺度 Canny；原图、结构图和边缘图按交接包顺序发送给
-供应商。CLAHE/边缘感知重建默认关闭。返回 RGB PNG 二进制，不返回 URL 或任务 JSON。
+`POST /api/realistic` 先校正 EXIF 方向，把透明像素合成到白底，再按原画长边选择处理方式。
+
+| 原画长边 | 参考图处理 | 示例 |
+|---|---|---|
+| ≤ 512 px | 直接用 RealESRGAN_x2plus 放大 2 倍 | 474×230 → 948×460 |
+| 513–1024 px | 保持尺寸 | 800×600 → 800×600 |
+| > 1024 px | INTER_AREA 等比缩到长边 1024 | 1133×893 → 1024×807 |
+
+参考图依次为处理后的输入图（保留文件名 `original.png`）、小波结构图和融合边缘图。
+三图同尺寸。后两图都从第一图生成，分别使用 Lab 亮度 db4 最多三级重建
+（0.8/0.5/0.2）和多尺度 Canny。超分结果直接使用，不与原画混合。
+CLAHE 和边缘感知重建默认关闭。三图只提交一次，响应为 RGB PNG 二进制。
 
 ```text
 原画分支：painting → preprocess → generate → jobs → assets.spz → Spark
@@ -43,6 +53,21 @@ python -m pip install -e '.[test]'
 python -m pip check
 ```
 
+### 准备 Real-ESRGAN 权重
+
+使用 `scripts/setup_env.sh` 已安装的 PyTorch。部署时在有写权限的独立数据盘执行
+`bash scripts/download_realesrgan.sh`，从官方 v0.2.1 发布页下载约 64 MiB 的
+`RealESRGAN_x2plus.pth` 到 `$FLASHWORLD_DATA_ROOT/models/`。脚本核对 SHA-256，
+已有文件只校验。也可以用 `FLASHWORLD_IMAGE_SR_WEIGHTS` 指定已下载文件的绝对路径。
+
+运行时离线校验同一份权重，以单线程 CPU 子进程执行推理。总超时包括启动进程、
+超分、生成参考图和供应商请求。超分未完成就超时会终止子进程。需要超分但权重
+缺失、校验失败或推理异常时返回 503，不向供应商发请求。大图不加载模型。
+可显式设置 `FLASHWORLD_IMAGE_SR_ENABLED=false` 恢复原先的小图处理方式。
+超分可能补出原画中不存在的纹理，实测耗时和限制见 [验证报告](VALIDATION_REPORT.md)。
+
+### 服务配置
+
 在项目根目录私密 .env（权限 600）配置：
 
 ```dotenv
@@ -51,6 +76,7 @@ IMAGE_MODEL=your-image-model
 IMAGE_API_KEY=your-private-provider-key
 FLASHWORLD_IMAGE_QUALITY=medium
 FLASHWORLD_IMAGE_TIMEOUT_SECONDS=180
+FLASHWORLD_IMAGE_SR_ENABLED=true
 ```
 
 IMAGE_API_KEY 只用于服务器向生图供应商认证，FLASHWORLD_API_KEY 则用于可信客户端

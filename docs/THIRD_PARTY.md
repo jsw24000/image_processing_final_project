@@ -1,5 +1,16 @@
 # 第三方来源与许可
 
+## Stage 1 小图超分
+
+使用 [Real-ESRGAN v0.2.1](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.1)
+提供的 `RealESRGAN_x2plus.pth`，SHA-256 为
+`49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb`。
+项目内只实现兼容该权重的推理网络，结构参考
+[BasicSR RRDBNet](https://github.com/XPixelGroup/BasicSR/blob/master/basicsr/archs/rrdbnet_arch.py)。
+上游 [BasicSR 源码许可](https://github.com/XPixelGroup/BasicSR/blob/master/LICENSE.txt)
+为 Apache-2.0，[Real-ESRGAN 源码许可](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE)
+为 BSD-3-Clause。仓库不分发权重，权重使用范围请另行核对上游发布说明。
+
 ## Lyra 2.0 实验部署
 
 Lyra 已完成真实本地及 HTTP 验证。用户明确要求接入，并确认许可允许经原入口进行
