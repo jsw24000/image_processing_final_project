@@ -57,15 +57,17 @@ async def upscale(rgb: np.ndarray, weights: Path) -> np.ndarray:
 
 
 def main() -> None:
+    # Consume the bounded input before checking the file. An early exit while
+    # the parent is writing can leave a broken pipe on Windows.
+    width, height = map(int, sys.argv[2:])
+    if not 1 <= min(width, height) <= max(width, height) <= MAX_SIDE:
+        raise ValueError("Unexpected input dimensions")
+    pixels = sys.stdin.buffer.read(width * height * 3 + 1)
+    rgb = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 3)
     with Path(sys.argv[1]).open("rb") as stream:
         weights = stream.read(WEIGHTS_BYTES + 1)
     if sha256(weights).hexdigest() != WEIGHTS_SHA256:
         raise SystemExit(2)
-    width, height = map(int, sys.argv[2:])
-    if not 1 <= min(width, height) <= max(width, height) <= MAX_SIDE:
-        raise ValueError("Unexpected input dimensions")
-    pixels = sys.stdin.buffer.read()
-    rgb = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 3)
     try:
         from backend.services.image_translation.realesrgan import predict
     except ImportError:

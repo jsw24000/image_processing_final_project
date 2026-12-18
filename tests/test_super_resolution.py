@@ -96,7 +96,8 @@ def test_unavailable_weights_fail_before_billing(settings, corrupt, caplog):
     provider = Mock(generate=AsyncMock())
     service = ImageTranslationService(settings, provider)
     with pytest.raises(ImageServiceError) as error:
-        asyncio.run(service.translate(painting()))
+        # The uncompressed pixels exceed a pipe buffer even when the PNG is tiny.
+        asyncio.run(service.translate(painting((512, 512))))
     assert error.value.status_code == 503
     assert "private-location" not in str(error.value)
     assert ("SHA-256" if corrupt else "missing") in caplog.text
