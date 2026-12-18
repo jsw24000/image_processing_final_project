@@ -1,8 +1,9 @@
 # 穿越画境 · Image-to-3D 后端
 
 将一张风景图交给 Lyra 2.0 DMD 或 FlashWorld，生成可供 Web 端使用的 Gaussian 场景。
-实现单 GPU Stage 2，并接入队友的图片校验透传、内部小波/边缘参考处理和外部
-写实化供应商适配器。前端在独立仓库开发，不含模型训练。
+实现单 GPU Stage 2，并接入图片校验透传、小波与边缘参考处理和外部写实化供应商。
+写实化对长边 ≤ 512 像素的画默认先做 Real-ESRGAN ×2。启用前请按
+[Stage 1 配置](docs/IMAGE_SERVICES.md) 准备本地权重。前端在独立仓库开发。
 已在 RTX PRO 6000 Blackwell 完成官方示例、自然风景、本地/公网真实 HTTP 测试、
 重启恢复和单 Worker 队列复用。实测数值与几何限制见 [验证报告](docs/VALIDATION_REPORT.md)。
 

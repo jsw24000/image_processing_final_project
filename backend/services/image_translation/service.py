@@ -8,7 +8,7 @@ import logging
 import warnings
 from dataclasses import dataclass
 from io import BytesIO
-from time import monotonic
+from time import monotonic, perf_counter
 from urllib.parse import urlparse
 
 from PIL import Image, UnidentifiedImageError
@@ -55,11 +55,30 @@ def validate_image(data: bytes, settings: Settings) -> ImageResult:
     return ImageResult(data, media_type)
 
 
-def prepare_references(data: bytes):
+async def prepare_references(data: bytes, settings: Settings):
     # Import CPU-only optional dependencies only for translation, never for Stage 2.
-    from backend.services.image_translation.processing import process
+    from backend.services.image_translation.processing import Config, decode, process_rgb
+    from backend.services.image_translation.super_resolution import (
+        MAX_SIDE,
+        SuperResolutionError,
+        upscale,
+    )
 
-    return process(data)
+    start = perf_counter()
+    config = Config()
+    rgb, input_size = await asyncio.to_thread(decode, data, config.max_side)
+    apply_sr = settings.image_sr_enabled and max(input_size) <= MAX_SIDE
+    if apply_sr:
+        weights = settings.image_sr_weights or settings.data_root / "models" / "RealESRGAN_x2plus.pth"
+        try:
+            rgb = await upscale(rgb, weights)
+        except SuperResolutionError as error:
+            logger.error("Super-resolution failed: %s", error)
+            raise ImageServiceError(503, "Image super-resolution is unavailable") from error
+        logger.info("RealESRGAN_x2plus input=%s seconds=%.3f", input_size, perf_counter() - start)
+    return await asyncio.to_thread(
+        process_rgb, rgb, config, input_size, len(data), start, sr_applied=apply_sr,
+    )
 
 
 class ImageTranslationService:
@@ -92,7 +111,7 @@ class ImageTranslationService:
                 result = await asyncio.wait_for(self._translate(data), timeout=self.settings.image_timeout_seconds)
             except (asyncio.TimeoutError, TimeoutError) as error:
                 logger.warning("Image translation timed out; no automatic retry")
-                raise ImageServiceError(504, "Image provider timed out; do not automatically retry") from error
+                raise ImageServiceError(504, "Image translation timed out; do not automatically retry") from error
             except ProviderError as error:
                 logger.warning("Image translation provider failure: %s", error)
                 raise ImageServiceError(502, "Image generation failed; check provider configuration and availability") from error
@@ -111,7 +130,7 @@ class ImageTranslationService:
             return result
 
     async def _translate(self, data: bytes) -> ImageResult:
-        files, metadata = await asyncio.to_thread(prepare_references, data)
+        files, metadata = await prepare_references(data, self.settings)
         png = await self.provider.generate(files, metadata["reference_order"])
         result = await asyncio.to_thread(validate_image, png, self.settings)
         if result.media_type != "image/png":

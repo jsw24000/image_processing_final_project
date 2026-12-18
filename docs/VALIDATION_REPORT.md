@@ -397,3 +397,49 @@ scripts/estimate_lyra2_depth.py（--resolution 512,512 --device cuda），再将
 传给scripts/prepare_lyra2_inputs.py的--depth-report（--resolution 512,512 --frames 81）。
 确认队列空闲后短暂停止本项目API释放worker，深度验证结束恢复API，ngrok保持运行。
 此次验证只证明新输入、首帧深度和准备阶段兼容，尚未验证完整新视频/GS画质收益。
+
+## 2026-12-17 写实化小图超分
+
+本地 Windows、Python 3.10、PyTorch 2.4.0+cu121、PyWavelets 1.8.0、OpenCV 4.11。
+真实加载 [v0.2.1 x2plus 权重](THIRD_PARTY.md)，CPU 单线程、FP32、整图推理。
+Stage 1 服务通过 `httpx.MockTransport` 接收模拟的供应商响应，未发外部生图请求。
+
+| 检查 | 结果 |
+|---|---|
+| 474×230 PNG | 三张参考图均为 948×460，db4 三级，PNG 合计 1,445,257 字节，每次仅发出一个模拟请求 |
+| 同图两次服务调用 | 含进程启动、超分、参考图和模拟响应分别为 19.687 s、29.469 s。每 50 ms 采样，子进程 RSS 峰值分别为 894,283,776 和 894,455,808 字节 |
+| 与同一画作先前 CUDA 超分结果对照 | 8 位 RGB 通道最大绝对差 1，平均绝对差 0.03343 |
+| 奇数尺寸与大图 | 129×65 → 258×130，1133×893 跳过超分后为 1024×807 |
+| 2 秒超时 | 真实子进程已退出，服务报 504，并发锁释放，模拟供应商调用次数为零 |
+
+`python -m pytest tests/test_super_resolution.py` 通过 10 项。Windows 缺少 Linux
+`fcntl`，完整 API 与队列套件无法直接收集。另在 Python 3.13 测试进程内模拟
+`fcntl`，运行 `test_api.py::test_image_services_require_auth_and_file`、
+`test_image_translation.py` 和 `test_image_services_cli.py` 中无需启动 Stage 2
+子进程的 15 项，全部通过。改动范围的 Ruff 和下载脚本的 `bash -n` 通过。
+本次未在 Linux 服务器部署或重新下载权重，未验证文件锁、队列重启、真实供应商或
+3D 输出。CPU 与 CUDA 结果接近只说明这张图的超分实现一致，生成纹理可能偏离原画。
+
+准备好服务器配置和权重后，可离线复查三张参考图的尺寸与处理记录。以下命令只调用
+参考图处理函数，不连接供应商。
+
+```bash
+source scripts/runtime_env.sh
+python - /path/to/painting.png <<'PY'
+import asyncio
+import sys
+from pathlib import Path
+from backend.core.config import Settings
+from backend.services.image_translation.service import prepare_references
+
+data = Path(sys.argv[1]).read_bytes()
+files, meta = asyncio.run(prepare_references(data, Settings()))
+print(meta)
+PY
+```
+
+2026-12-18 复查时将超分子进程的读取顺序调整为先接收限长 RGB，再校验权重，
+避免权重异常时提前关闭管道。用 512×512 输入和损坏的权重验证返回 503，
+未请求供应商。上述 10 项独立测试、15 项模拟文件锁的测试和 Ruff 再次通过。
+同一 474×230 样图经真实 CPU 超分和一次模拟供应商请求耗时 30.172 秒，
+子进程采样 RSS 峰值 894,427,136 字节，三张 PNG 的 SHA-256 均与调整前一致。

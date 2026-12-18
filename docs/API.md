@@ -36,13 +36,16 @@ Content-Type 为实际编码对应的 image/png 或 image/jpeg；不修改 EXIF�
 
 ## POST /api/realistic
 
-同样接收 multipart image，需 X-API-Key。内部准备原图、小波结构图和融合边缘图，
+同样接收 multipart image，需 X-API-Key。默认对长边 ≤ 512 像素的画使用
+Real-ESRGAN ×2，更大的画只在长边超过 1024 时等比缩小。用同一张处理后的图
+准备输入参考图、小波结构图和融合边缘图，按此顺序
 调用服务端配置的 /images/edits 供应商；成功 HTTP 200 返回 RGB PNG 二进制，
 Content-Type 为 image/png，不返回 URL、base64 或任务 JSON。
 
 服务端 .env 配置 IMAGE_API_BASE_URL、IMAGE_API_KEY、IMAGE_MODEL；默认 quality=medium，
 整个流程默认超时 180 秒。每次只允许一个写实化请求，并发占满返回 429 / Retry-After: 30。
-供应商未配置/依赖缺失返回 503，供应商失败或非法结果为 502，超时为 504。
+供应商未配置或依赖缺失返回 503。需要超分时若权重缺失、校验或推理失败，
+会在调用供应商前返回 503。供应商失败或非法结果为 502，含超分的整体超时为 504。
 错误 JSON 使用 detail，隐藏供应商响应正文与凭证。**不自动重试可能已计费的请求**。
 浏览器取消不保证供应商取消。CPU 处理与异步网络不占用 FlashWorld GPU 队列。
 

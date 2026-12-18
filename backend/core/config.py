@@ -47,13 +47,15 @@ class Settings(BaseSettings):
     image_model: str = Field(default="", validation_alias="IMAGE_MODEL")
     image_quality: Literal["low", "medium", "high", "auto"] = "medium"
     image_timeout_seconds: float = Field(default=180, gt=0, le=600)
+    image_sr_enabled: bool = True
+    image_sr_weights: Path | None = None
 
     @field_validator("data_root", "source")
     @classmethod
     def absolute_path(cls, value: Path) -> Path:
         return value.expanduser().resolve()
 
-    @field_validator("lyra_data_root", "lyra_environment", "lyra_source")
+    @field_validator("lyra_data_root", "lyra_environment", "lyra_source", "image_sr_weights")
     @classmethod
     def optional_absolute_path(cls, value: Path | None) -> Path | None:
         return value.expanduser().resolve() if value is not None else None
