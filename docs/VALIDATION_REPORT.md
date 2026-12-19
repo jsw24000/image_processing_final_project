@@ -443,3 +443,32 @@ PY
 未请求供应商。上述 10 项独立测试、15 项模拟文件锁的测试和 Ruff 再次通过。
 同一 474×230 样图经真实 CPU 超分和一次模拟供应商请求耗时 30.172 秒，
 子进程采样 RSS 峰值 894,427,136 字节，三张 PNG 的 SHA-256 均与调整前一致。
+
+## 2026-12-19：最新三组双外观GS Demo视频
+
+直接重载三组已完成任务的scene.spz/painting.spz，不运行生成模型或收费接口：
+fb8af97dc22347e08556be96dbbbccf8（4730880核）、430d31778f064109b813badcc464cef1
+及428aabd4ad414d95886e446d3334eb9e（各3625216核）。输入SPZ按manifest验证SHA，
+解码后两套位置、尺度、旋转和透明度torch.equal通过，渲染时共享几何仅换颜色。
+
+复用各任务lyra/scene_cameras.npz内重建相机，不强行将DMD条件轨迹当作最终相机。
+平移线性插值、旋转SLERP，原路径范围内取241帧、24FPS。每组输出photo/painting
+单独视频、并排side-by-side，以及写实正向→终点原位硬切古风→原路返回的roundtrip。
+单程10.042s，往返20.083s；独立渲染1056×720或768×768（原生相机尺寸1.5倍，
+同步放大K），并排加36px英文标题栏。不是对生成视频或二维目标图拼接冒充GS。
+
+12个MP4全部ffprobe核对帧数、尺寸、帧率，并经FFmpeg完整解码无错误、SHA256记录。
+只人工抽查一张并排中间帧，未大范围审片。不能据此宣称所有视角无伪影，也未执行
+新的直线前进轨迹；沿既有近90度orbit的实际估计相机渲染可减少越出重建覆盖范围。
+
+输出位于数据盘assets/lyra2_validation/demo-latest-three-20261219，子目录按任务前8位
+命名，manifest.json记录源任务、轨迹、相机hash、实际参数和每个视频校验信息；
+demo-videos.zip含12个MP4及说明/元数据，83308497 bytes。无生成资产入Git。
+CPU[127]/库线程1/nice10，按场景串行GPU渲染，编码子进程同样继承单核亲和性；
+本次未采集完整峰值显存与精确运行时，不作为性能基准。开始前确认队列空闲、GPU无
+计算进程、数据盘挂载/空间可写；短暂停API防止争用，结束自动恢复，health=200、
+queued/running=0、GPU无遗留计算进程。Ruff及diff检查通过，无生产接口代码修改。
+
+复现：source scripts/lyra2_env.sh后运行scripts/render_dual_demo.py，传--root专用数据根、
+--output新建的assets/lyra2_validation目录、--jobs上述三个完整ID。脚本拒绝覆盖已有
+输出，新增独占api.lock、GPU空闲和数据盘空间检查；运行前需协调停止本项目API。
