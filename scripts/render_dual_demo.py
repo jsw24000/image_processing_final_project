@@ -17,6 +17,7 @@ def main():
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--jobs", nargs="+", required=True)
+    p.add_argument("--trajectory", choices=["recorded", "forward"], default="recorded")
     args = p.parse_args()
     args.root = args.root.resolve()
     if not args.output.resolve().is_relative_to(args.root / "assets/lyra2_validation"):
@@ -36,7 +37,7 @@ def main():
     import numpy as np
     import torch
     from gsplat import rasterization
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image
     from scipy.spatial.transform import Rotation, Slerp
 
     from scripts.render_lyra2_comparison import load_cloud
@@ -45,7 +46,6 @@ def main():
     torch.set_num_interop_threads(1)
     args.output.mkdir(parents=True, exist_ok=False)
     results, fps, frames = [], 24, 241
-    font = ImageFont.truetype("DejaVuSans.ttf", 20)
     for job in args.jobs:
         folder = args.root / "jobs" / job
         source = folder / "output"
@@ -84,6 +84,40 @@ def main():
             assert torch.equal(cloud[key], other[key]), key
         photo_colors, painting_colors = cloud["colors"], other["colors"]
         del other
+        forward_distance = None
+        if args.trajectory == "forward":
+            # Expected depth is measured in the exported GS coordinate frame.
+            # A conservative fraction of near-central depth avoids an arbitrary
+            # metric distance; this is not collision-checked navigation.
+            with torch.inference_mode():
+                initial, alpha, _ = rasterization(
+                    **cloud,
+                    viewmats=torch.tensor(poses[:1], dtype=torch.float32, device="cuda"),
+                    Ks=torch.tensor(intrinsics[:1], device="cuda"),
+                    width=width,
+                    height=height,
+                    render_mode="RGB+ED",
+                    packed=False,
+                )
+            depth = initial[0, ..., 3].cpu().numpy()
+            valid = (alpha[0, ..., 0].cpu().numpy() > 0.95) & np.isfinite(depth) & (depth > 0)
+            central = np.zeros_like(valid)
+            central[height // 4 : height * 3 // 4, width // 4 : width * 3 // 4] = True
+            valid &= central
+            if valid.sum() < 100:
+                raise ValueError("Insufficient reliable center depth for a forward demo")
+            forward_distance = 0.2 * float(np.percentile(depth[valid], 25))
+            progress = np.linspace(0, 1, frames)
+            progress = progress * progress * (3 - 2 * progress)
+            forward_c2w = np.repeat(c2w[:1], frames, axis=0)
+            direction = c2w[0, :3, 2] / np.linalg.norm(c2w[0, :3, 2])
+            forward_c2w[:, :3, 3] += progress[:, None] * forward_distance * direction
+            interp = np.linalg.inv(forward_c2w).astype(np.float32)
+            intrinsics = np.repeat(
+                (ks[:1] * np.array([[1.5] * 3, [1.5] * 3, [1.0] * 3])), frames, axis=0
+            ).astype(np.float32)
+            times = np.zeros(frames)
+            del initial, alpha
         dest = args.output / job[:8]
         dest.mkdir()
         np.savez(
@@ -132,7 +166,7 @@ def main():
         photo, paint, side = (
             encoder("photo.mp4", width, height),
             encoder("painting.mp4", width, height),
-            encoder("side-by-side.mp4", width * 2, height + 36),
+            encoder("side-by-side.mp4", width * 2, height),
         )
         encoders = [photo, paint, side]
         try:
@@ -152,13 +186,9 @@ def main():
                     pixels = image[0].clamp(0, 1).mul(255).round().byte().cpu().numpy()
                     output.stdin.write(pixels.tobytes())
                     images.append(Image.fromarray(pixels))
-                canvas = Image.new("RGB", (width * 2, height + 36), "white")
-                draw = ImageDraw.Draw(canvas)
-                for col, (title, image) in enumerate(
-                    zip(("Photorealistic GS", "Painting GS"), images)
-                ):
-                    draw.text((col * width + 12, 6), title, font=font, fill="black")
-                    canvas.paste(image, (col * width, 36))
+                canvas = Image.new("RGB", (width * 2, height))
+                canvas.paste(images[0], (0, 0))
+                canvas.paste(images[1], (width, 0))
                 side.stdin.write(np.asarray(canvas).tobytes())
                 if index in (0, frames // 2, frames - 1):
                     canvas.save(dest / f"check-{index:03d}.jpg")
@@ -241,7 +271,15 @@ def main():
             "gamma": manifest["gamma"],
             "gaussian_count": manifest["gaussian_count"],
             "parameters": metadata["parameters"],
-            "camera_source": "interpolated reconstructed GS cameras; not DMD conditioning cameras",
+            "camera_source": (
+                "initial reconstructed GS camera, fixed orientation, forward translation"
+                if args.trajectory == "forward"
+                else "interpolated reconstructed GS cameras"
+            ),
+            "demo_trajectory": args.trajectory,
+            "forward_distance_export_units": forward_distance,
+            "forward_distance_policy": "0.2 times initial reliable central expected-depth p25; not collision checked",
+            "side_by_side": "photo left, painting right; no margins or text",
             "camera_sha256": sha256_file(cameras),
             "cpu_resources": resources,
             "render_resolution_wh": [width, height],

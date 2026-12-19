@@ -472,3 +472,19 @@ queued/running=0、GPU无遗留计算进程。Ruff及diff检查通过，无生�
 复现：source scripts/lyra2_env.sh后运行scripts/render_dual_demo.py，传--root专用数据根、
 --output新建的assets/lyra2_validation目录、--jobs上述三个完整ID。脚本拒绝覆盖已有
 输出，新增独占api.lock、GPU空闲和数据盘空间检查；运行前需协调停止本项目API。
+
+## 2026-12-19：三组Demo前进深入版及无边框并排
+
+对同三组任务再次直接渲染GS，新增--trajectory forward：从实际重建首相机出发，
+固定朝向和焦距，沿光轴向前平移，距离为首视图可靠中心期望深度P25的20%，用
+smoothstep缓动。实际名义距离fb8af97d为2.160276、430d3177为4.580059、428aabd4为
+4.892564（均非米）。这是保守的自定义路径，不是原orbit轨迹，也非碰撞检测导航。
+并排画面取消36px标题栏及全部文字和外边距，左写实、右古风，内容铺满；原orbit
+输出保留不覆盖。往返版仍为写实深入→同相机终点硬切古风→沿原路返回。
+
+输出assets/lyra2_validation/demo-forward-clean-20261219，每组独立写实/古风、并排、
+往返共12个MP4，24FPS，241/482帧和尺寸/完整解码/SHA全部通过；另核对相机朝向/
+K固定、位移长度符合记录、并排与独立视频同高无额外标题栏。仅查看一个终点样本，
+没有大范围审片。forward-demos.zip为28793246 bytes，含视频及说明/元数据。
+CPU[127]/线程1/nice10，独占api.lock按场景串行渲染，无新增模型生成/收费调用。
+结束后API恢复health=200、GPU无遗留计算进程；Ruff和diff检查通过。
